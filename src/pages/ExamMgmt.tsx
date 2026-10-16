@@ -326,7 +326,7 @@ export default function ExamMgmt() {
 
   // Hàm tự động nhận diện thư mục hoặc lấy thư mục đã được gán
   const getExamFolder = (exam: any): 'GK1' | 'CK1' | 'GK2' | 'CK2' | 'KHAC' => {
-    const custom = exam?.data?.folder || exam?.data?.category
+    const custom = exam?.folder || exam?.data?.folder || exam?.data?.category
     if (custom && ['GK1', 'CK1', 'GK2', 'CK2', 'KHAC'].includes(custom)) {
       return custom
     }
@@ -342,7 +342,8 @@ export default function ExamMgmt() {
   const handleMoveToFolder = async (exam: any, targetFolder: 'GK1' | 'CK1' | 'GK2' | 'CK2' | 'KHAC') => {
     const toastId = toast.loading(`Đang lưu đề vào thư mục ${targetFolder}...`)
     try {
-      const curData = exam.data || {}
+      const fullData = await getExamData(exam.id)
+      const curData = fullData || exam.data || {}
       const updatedData = { ...curData, folder: targetFolder }
       const { error } = await supabase
         .from('exams')
