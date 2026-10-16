@@ -486,7 +486,7 @@ const QuestionCard: React.FC<any> = ({ question, displayNum, userAnswer, onChang
   }[qType as keyof typeof TypeBadge];
 
   return (
-    <div className={`bg-white rounded-2xl border-2 overflow-hidden shadow-sm ${isAnswered ? 'border-teal-400' : 'border-gray-200'}`}>
+    <div className={`bg-white rounded-2xl border-2 overflow-hidden shadow-sm scroll-mt-36 ${isAnswered ? 'border-teal-400' : 'border-gray-200'}`}>
       
       {/* ✅ Bổ sung header mới: Chữ "Câu X" và Nhãn phân loại */}
       <div className="flex items-center justify-between px-5 py-3 border-b border-gray-100 bg-slate-50">
@@ -573,19 +573,41 @@ const TrueFalseGrid: React.FC<any> = ({ options, userAnswer, onChange }) => {
               </div>
 
               {/* NÚT ĐÚNG: Nút nhỏ, tinh tế */}
+              {/* NÚT ĐÚNG: Nút tròn rõ ràng */}
               <button 
+                type="button"
                 onClick={() => handleSelect(opt.letter, 'T')} 
-                className={`flex items-center justify-center transition-all outline-none hover:bg-emerald-50 ${cVal === 'T' ? 'bg-emerald-500 text-white shadow-inner' : 'text-gray-300'}`}
+                className={`flex items-center justify-center p-2 transition-all outline-none ${cVal === 'T' ? 'bg-emerald-500 text-white shadow-inner' : 'hover:bg-emerald-50'}`}
+                title="Chọn Đúng"
               >
-                {cVal === 'T' ? <CheckIcon className="w-6 h-6 stroke-[3]" /> : ''}
+                {cVal === 'T' ? (
+                  <div className="w-8 h-8 rounded-full bg-white text-emerald-600 flex items-center justify-center shadow-md">
+                    <CheckIcon className="w-5 h-5 stroke-[3]" />
+                  </div>
+                ) : (
+                  <div className="w-8 h-8 rounded-full border-2 border-emerald-400/60 bg-emerald-50/40 flex items-center justify-center text-emerald-500 hover:border-emerald-600 hover:scale-105 transition-all">
+                    <CheckIcon className="w-4 h-4 opacity-40" />
+                  </div>
+                )}
               </button>
 
               {/* NÚT SAI: Nút nhỏ, tinh tế */}
+              {/* NÚT SAI: Nút tròn rõ ràng */}
               <button 
+                type="button"
                 onClick={() => handleSelect(opt.letter, 'F')} 
-                className={`flex items-center justify-center transition-all outline-none hover:bg-red-50 ${cVal === 'F' ? 'bg-red-500 text-white shadow-inner' : 'text-gray-300'}`}
+                className={`flex items-center justify-center p-2 transition-all outline-none ${cVal === 'F' ? 'bg-red-500 text-white shadow-inner' : 'hover:bg-red-50'}`}
+                title="Chọn Sai"
               >
-                {cVal === 'F' ? <XIcon className="w-6 h-6 stroke-[3]" /> : ''}
+                {cVal === 'F' ? (
+                  <div className="w-8 h-8 rounded-full bg-white text-red-600 flex items-center justify-center shadow-md">
+                    <XIcon className="w-5 h-5 stroke-[3]" />
+                  </div>
+                ) : (
+                  <div className="w-8 h-8 rounded-full border-2 border-red-400/60 bg-red-50/40 flex items-center justify-center text-red-500 hover:border-red-600 hover:scale-105 transition-all">
+                    <XIcon className="w-4 h-4 opacity-40" />
+                  </div>
+                )}
               </button>
             </div>
           );
@@ -596,8 +618,8 @@ const TrueFalseGrid: React.FC<any> = ({ options, userAnswer, onChange }) => {
 };
 
 const DynamicWatermark: React.FC<any> = ({ studentId, studentName, roomCode }) => (
-  <div className="fixed inset-0 pointer-events-none z-[9999] overflow-hidden opacity-[0.06] select-none text-black font-black text-2xl md:text-4xl whitespace-nowrap tracking-widest flex flex-col justify-between">
-    <div style={{ transform: 'rotate(-30deg) translate(-20%, 50%)' }}>{studentId} - {studentName} - {roomCode}</div>
-    <div style={{ transform: 'rotate(-30deg) translate(20%, -50%)' }}>{studentId} - {studentName} - {roomCode}</div>
+  <div className="fixed inset-0 pointer-events-none z-[9999] overflow-hidden opacity-[0.035] select-none text-black font-black text-2xl md:text-4xl whitespace-nowrap tracking-widest flex flex-col justify-between">
+    <div style={{ transform: 'rotate(-30deg) translate(-20%, 50%)' }}>{studentName || "Học sinh"} • {roomCode}</div>
+    <div style={{ transform: 'rotate(-30deg) translate(20%, -50%)' }}>{studentName || "Học sinh"} • {roomCode}</div>
   </div>
 );
