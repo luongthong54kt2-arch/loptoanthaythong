@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase'
 import { format, subDays, startOfMonth, endOfMonth } from 'date-fns'
 import { CalendarCheck, Trophy, BookOpen, GraduationCap, AlertCircle, Clock, ChevronDown, ChevronUp, CheckCircle, XCircle } from 'lucide-react'
 import MathText from '@/components/MathText'
+import { rehydrateShuffledExam } from '@/services/submissionService'
 import toast from 'react-hot-toast'
 
 const BANK_ID      = import.meta.env.VITE_BANK_ID      || 'VCB'
@@ -108,12 +109,15 @@ export default function StudentProgressPage() {
       const bd = sub.score_breakdown || {}
       let examData = bd.shuffled_exam
 
-      if (!examData) {
-        const roomId = sub.exam_rooms?.id || sub.room_id
-        if (roomId) {
-          const { data: room } = await supabase
-            .from('exam_rooms').select('exams(data)').eq('id', roomId).maybeSingle()
-          examData = room?.exams?.data
+      const roomId = sub.exam_rooms?.id || sub.room_id
+      if (roomId) {
+        const { data: room } = await supabase
+          .from('exam_rooms').select('exams(data)').eq('id', roomId).maybeSingle()
+        const origExam = room?.exams?.data
+        if (examData && origExam) {
+          examData = rehydrateShuffledExam(examData, origExam)
+        } else if (!examData) {
+          examData = origExam
         }
       }
 

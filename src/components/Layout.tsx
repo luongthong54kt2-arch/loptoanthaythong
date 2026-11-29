@@ -3,7 +3,7 @@ import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuthStore } from '@/store/authStore'
 import {
   LayoutDashboard, Users, BookOpen, CalendarCheck, Banknote,
-  Mail, Settings, LogOut, FileText, MonitorPlay, ScanText,
+  Mail, Settings, LogOut, FileText, MonitorPlay, Video, Radio, ScanText,
   GraduationCap, Sigma, FilePlus, PlaySquare, Zap, FileType, CreditCard,
   ClipboardList, Tag, MessageCircle, FileCheck2,
 } from 'lucide-react'
@@ -40,7 +40,8 @@ export default function Layout() {
         { path: '/create-tex-exam',   icon: Sigma,         label: 'Tạo đề LaTeX' },
         { path: '/create-worksheet',  icon: ClipboardList, label: 'Phiếu Bài Tập' },
         { path: '/lesson-exams',      icon: FileCheck2,    label: 'Kiểm tra Buổi học' },
-        { path: '/exam-rooms',        icon: MonitorPlay,   label: 'Phòng thi' },
+        { path: '/exam-rooms',        icon: MonitorPlay, Video, Radio,   label: 'Phòng thi' },
+        { path: '/live-classroom',  icon: Video,         label: 'Phòng học Trực tuyến' },
         { path: '/phieu-grader',      icon: Zap,           label: 'Chấm Phiếu AI' },
       ],
     },

@@ -8,6 +8,7 @@ import SubmissionDetailView from '@/components/SubmissionDetailView'
 import toast from 'react-hot-toast'
 import StudentScorecardModal from '@/components/StudentScorecardModal'
 import { exportExamRoomScores } from '@/utils/exportExamExcel'
+import { rehydrateShuffledExam } from '@/services/submissionService'
 
 export default function ExamResultsPage() {
   const { roomId } = useParams()
@@ -385,9 +386,10 @@ export default function ExamResultsPage() {
         // Khi shuffle bật, câu hỏi được đánh số lại 1,2,3...
         // Answers lưu theo số mới đó, không khớp với đề gốc (101,102...).
         // → Phải dùng đúng đề mà học sinh đã làm để xem bài.
-        const studentExam = selectedSub.scoreBreakdown?.shuffled_exam
+        const rawStudentExam = selectedSub.scoreBreakdown?.shuffled_exam
           || selectedSub.score_breakdown?.shuffled_exam
           || exam.data;
+        const studentExam = rehydrateShuffledExam(rawStudentExam, exam.data);
         return (
           <SubmissionDetailView
             submission={selectedSub}

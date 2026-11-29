@@ -410,8 +410,12 @@ export const shuffleExamForStudent = (examData: ExamData): ExamData => {
   // Gộp lại theo thứ tự chuẩn: Trắc nghiệm -> Đúng/Sai -> Ngắn -> Tự luận
   const allShuffled = [...shuffledMC, ...shuffledTF, ...shuffledSA, ...shuffledWR];
   
-  // Đánh lại số thứ tự từ 1 đến hết
-  const renumbered = allShuffled.map((q, i) => ({ ...q, number: i + 1 }));
+  // Đánh lại số thứ tự từ 1 đến hết, lưu lại originalNumber để rehydrate
+  const renumbered = allShuffled.map((q, i) => ({
+    ...q,
+    originalNumber: (q as any).originalNumber || q.number,
+    number: i + 1
+  }));
 
   return {
     ...examData,

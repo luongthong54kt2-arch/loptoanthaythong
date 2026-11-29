@@ -1,5 +1,6 @@
 // @ts-nocheck
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { supabase } from '../lib/supabase';
 import { Room, Exam, StudentInfo, Submission, Question, QuestionOption } from '../types';
 import { ensureSignedIn, createSubmission, submitExam, saveAnswersProgress } from '../services/submissionService';
 import { getTabDetectionService } from '../services/tabDetectionService';
@@ -134,8 +135,8 @@ const ExamRoom: React.FC<ExamRoomProps> = ({ room, exam, student, existingSubmis
       d instanceof Date ? d.toISOString() : String(d)
     );
 
-    // FIX: Timeout 20s -- neu Supabase khong phan hoi, tu mo khoa nut
-    const TIMEOUT_MS = 20_000;
+    // FIX: Tăng Timeout lên 45s để đảm bảo mạng 4G yếu hoặc đồng thời đông học sinh vẫn nộp an toàn
+    const TIMEOUT_MS = 45_000;
     const timeoutPromise = new Promise<never>((_, reject) =>
       setTimeout(() => reject(new Error('TIMEOUT')), TIMEOUT_MS)
     );
@@ -172,15 +173,48 @@ const ExamRoom: React.FC<ExamRoomProps> = ({ room, exam, student, existingSubmis
         onSubmitted(formatted);
       } else {
         console.warn('submitExam returned null');
-        alert('Khong the nop bai. Vui long thu lai.');
+        alert('Không thể nộp bài. Vui lòng bấm Nộp bài lại để thử lại.');
       }
     } catch (err: any) {
       console.error('Submit error:', err);
       if (err?.message === 'TIMEOUT') {
-        alert('Ket noi cham! Bai lam co the da duoc luu.\nHay bam "Nop bai" lai de kiem tra.');
+        // ✅ AUTO-RECOVERY: Kiểm tra lại Supabase xem bài đã được lưu thành công chưa
+        try {
+          const { data: checkSub } = await supabase
+            .from('exam_submissions')
+            .select('*')
+            .eq('id', submissionId)
+            .maybeSingle();
+
+          if (checkSub && checkSub.status === 'submitted') {
+            const breakdown = checkSub.score_breakdown || {};
+            const totalCorrect =
+              (breakdown.multipleChoice?.correct || 0) +
+              (breakdown.trueFalse?.correct || 0) +
+              (breakdown.shortAnswer?.correct || 0);
+
+            const formatted = {
+              ...checkSub,
+              student,
+              percentage: breakdown.percentage || 0,
+              totalScore: checkSub.score || breakdown.totalScore || 0,
+              correctCount: totalCorrect,
+              wrongCount: exam.questions.length - totalCorrect,
+              totalQuestions: exam.questions.length,
+              scoreBreakdown: breakdown,
+              answers: checkSub.answers
+            };
+            onSubmitted(formatted as any);
+            return;
+          }
+        } catch (checkErr) {
+          console.warn('Auto-recovery check error:', checkErr);
+        }
+
+        alert('Kết nối mạng của bạn hơi chậm! Bài làm đang được tiếp tục xử lý.\nVui lòng bấm "Nộp bài" lại để hệ thống hoàn tất.');
       } else {
         const msg = err?.message || err?.code || JSON.stringify(err);
-        alert('Loi nop bai: ' + msg + '\nVui long thu lai.');
+        alert('Lỗi nộp bài: ' + msg + '\nVui lòng thử lại.');
       }
     } finally {
       // LUON mo khoa nut du thanh cong hay that bai

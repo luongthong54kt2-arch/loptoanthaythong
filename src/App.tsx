@@ -1,3 +1,4 @@
+import LiveClassroomPage from '@/pages/LiveClassroomPage'
 // @ts-nocheck
 import { useEffect } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
@@ -86,6 +87,8 @@ export default function App() {
       {/* 1. CỔNG CÔNG KHAI DÀNH CHO HỌC SINH VÀ ĐĂNG NHẬP */}
       <Route path="/login"    element={<Login />} />
       <Route path="/thi"      element={<StudentPortal />} />
+      <Route path="/live"     element={<LiveClassroomPage />} />
+      <Route path="/phong-hoc-chung" element={<LiveClassroomPage />} />
       <Route path="/progress" element={<StudentProgressPage />} />
 
       {/* 2. PHÒNG THI & XEM KHÓA HỌC (Giao diện tập trung) */}
@@ -109,6 +112,7 @@ export default function App() {
         <Route path="create-worksheet"     element={<CreateWorksheetPage />} />
         <Route path="lesson-exams"         element={<LessonExamsPage />} />
         <Route path="exam-rooms"           element={<ExamRoomsMgmt />} />
+        <Route path="live-classroom"       element={<LiveClassroomPage />} />
         <Route path="exam-results/:roomId" element={<ExamResultsPage />} />
         <Route path="phieu-grader"         element={<PhieuGrader />} />
 

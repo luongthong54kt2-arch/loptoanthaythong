@@ -25,6 +25,7 @@ import { supabase } from '@/lib/supabase'
 import toast from 'react-hot-toast'
 import { format } from 'date-fns'
 import { shuffleExamForStudent } from '@/services/mergeExamsService'
+import { stripImagesFromExam } from '@/services/submissionService'
 
 const BANK_ID      = import.meta.env.VITE_BANK_ID      || 'VCB'
 const BANK_ACCOUNT = import.meta.env.VITE_BANK_ACCOUNT || '1333279999'
@@ -416,7 +417,7 @@ export default function StudentPortal() {
           answers: {},
           score: null,
           score_breakdown: {
-            shuffled_exam: nextExamData,
+            shuffled_exam: stripImagesFromExam(nextExamData),
             attempt_count: currentAttempt + 1,
             history: newHistory
           },

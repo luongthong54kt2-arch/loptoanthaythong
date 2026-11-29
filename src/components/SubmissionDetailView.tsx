@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Submission, Exam, Question, QuestionOption, Room } from '../types';
 import { formatScore, getGrade } from '../services/scoringService';
+import { rehydrateShuffledExam } from '../services/submissionService';
 import MathText from './MathText';
 import { supabase } from '@/lib/supabase';
 import toast from 'react-hot-toast';
@@ -170,7 +171,8 @@ const SubmissionDetailView: React.FC<SubmissionDetailViewProps> = ({
 
             setLocalSubmission(formattedSub);
             
-            const studentExam = sb.shuffled_exam || data.score_breakdown?.shuffled_exam || examData?.data;
+            const rawStudentExam = sb.shuffled_exam || data.score_breakdown?.shuffled_exam || examData?.data;
+            const studentExam = rehydrateShuffledExam(rawStudentExam, examData?.data);
             setLocalExam({ ...studentExam, title: examData?.title });
             setLocalRoom(data.exam_rooms);
           }

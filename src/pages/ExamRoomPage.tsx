@@ -5,6 +5,7 @@ import ResultView from '@/components/ResultView'
 import PDFExamRoom from '@/components/PDFExamRoom'
 import ExamRoom from '@/components/ExamRoom' // ✅ IMPORT GIAO DIỆN CHUNG
 import { shuffleExamForStudent } from '@/services/mergeExamsService'
+import { stripImagesFromExam, rehydrateShuffledExam } from '@/services/submissionService'
 import toast from 'react-hot-toast'
 
 export default function ExamRoomPage() {
@@ -62,7 +63,7 @@ export default function ExamRoomPage() {
         let finalExamData = examData.data;
 
         if (submission && submission.score_breakdown?.shuffled_exam) {
-          finalExamData = submission.score_breakdown.shuffled_exam;
+          finalExamData = rehydrateShuffledExam(submission.score_breakdown.shuffled_exam, examData.data);
         } else if (!isPdf && roomData.settings?.shuffle) {
           finalExamData = shuffleExamForStudent(examData.data);
         }
@@ -87,9 +88,10 @@ export default function ExamRoomPage() {
             setAnswers(submission.answers || {})
           }
         } else {
+          // ✅ Lưu bản shuffled_exam tối ưu siêu nhẹ (~25KB) thay vì 1.4MB để vào phòng thi cực nhanh
           const { data: newSub } = await supabase.from('exam_submissions').upsert({
             room_id: roomId, student_id: currentStudent.id, status: 'in_progress', answers: {},
-            score_breakdown: { shuffled_exam: finalExamData, attempt_count: 1 } 
+            score_breakdown: { shuffled_exam: stripImagesFromExam(finalExamData), attempt_count: 1 } 
           }, { onConflict: 'room_id, student_id' }).select().single()
           if (newSub) setSubmissionId(newSub.id)
         }
