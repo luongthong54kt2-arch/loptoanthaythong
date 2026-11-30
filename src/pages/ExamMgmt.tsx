@@ -330,11 +330,11 @@ export default function ExamMgmt() {
     if (custom && ['GK1', 'CK1', 'GK2', 'CK2', 'KHAC'].includes(custom)) {
       return custom
     }
-    const t = (exam?.title || '').toLowerCase()
-    if (/(gk\s*1|giữa\s*k[ìỳ]\s*1|gk\s*i|giữa\s*k[ìỳ]\s*i|on\s*gk\s*mot|ôn\s*gk|gk1)/.test(t)) return 'GK1'
-    if (/(ck\s*1|cuối\s*k[ìỳ]\s*1|ck\s*i|cuối\s*k[ìỳ]\s*i|học\s*k[ìỳ]\s*1|ck1)/.test(t)) return 'CK1'
-    if (/(gk\s*2|giữa\s*k[ìỳ]\s*2|gk\s*ii|giữa\s*k[ìỳ]\s*ii|gk2)/.test(t)) return 'GK2'
-    if (/(ck\s*2|cuối\s*k[ìỳ]\s*2|ck\s*ii|cuối\s*k[ìỳ]\s*ii|học\s*k[ìỳ]\s*2|ck2)/.test(t)) return 'CK2'
+    const t = (exam?.title || '').toLowerCase().replace(/_/g, ' ')
+    if (/(gk\s*1|giữa\s*k[ìỳ]\s*1|gk\s*i\b|giữa\s*k[ìỳ]\s*i\b|on\s*gk\s*mot|ôn\s*gk|gk1)/.test(t)) return 'GK1'
+    if (/(ck\s*1|cuối\s*k[ìỳ]\s*1|ck\s*i\b|cuối\s*k[ìỳ]\s*i\b|học\s*k[ìỳ]\s*1|hk\s*1|ck1|hk1)/.test(t)) return 'CK1'
+    if (/(gk\s*2|giữa\s*k[ìỳ]\s*2|gk\s*ii\b|giữa\s*k[ìỳ]\s*ii\b|gk2)/.test(t)) return 'GK2'
+    if (/(ck\s*2|cuối\s*k[ìỳ]\s*2|ck\s*ii\b|cuối\s*k[ìỳ]\s*ii\b|học\s*k[ìỳ]\s*2|hk\s*2|ck2|hk2)/.test(t)) return 'CK2'
     return 'KHAC'
   }
 
@@ -542,14 +542,14 @@ export default function ExamMgmt() {
   }
 
   const getExamGrade = (title: string) => {
-    const t = title.toLowerCase()
-    if (t.includes('lớp 12') || t.includes('khối 12') || t.includes('toán 12') || t.includes('khối mười hai') || /\b(khối\s+)?12\b/.test(t)) return 12
-    if (t.includes('lớp 11') || t.includes('khối 11') || t.includes('toán 11') || t.includes('khối mười một') || /\b(khối\s+)?11\b/.test(t)) return 11
-    if (t.includes('lớp 10') || t.includes('khối 10') || t.includes('toán 10') || t.includes('khối mười') || /\b(khối\s+)?10\b/.test(t)) return 10
-    if (t.includes('lớp 6') || t.includes('khối 6') || t.includes('toán 6') || t.includes('khối sáu') || /\b(khối\s+)?6\b/.test(t)) return 6
-    if (t.includes('lớp 7') || t.includes('khối 7') || t.includes('toán 7') || t.includes('khối bảy') || /\b(khối\s+)?7\b/.test(t)) return 7
-    if (t.includes('lớp 8') || t.includes('khối 8') || t.includes('toán 8') || t.includes('khối tám') || /\b(khối\s+)?8\b/.test(t)) return 8
-    if (t.includes('lớp 9') || t.includes('khối 9') || t.includes('toán 9') || t.includes('khối chín') || /\b(khối\s+)?9\b/.test(t)) return 9
+    const t = (title || '').toLowerCase().replace(/_/g, ' ')
+    if (t.includes('lớp 12') || t.includes('khối 12') || t.includes('toán 12') || t.includes('toan 12') || t.includes('khối mười hai') || /\b(khối\s+)?12\b/.test(t)) return 12
+    if (t.includes('lớp 11') || t.includes('khối 11') || t.includes('toán 11') || t.includes('toan 11') || t.includes('khối mười một') || /\b(khối\s+)?11\b/.test(t)) return 11
+    if (t.includes('lớp 10') || t.includes('khối 10') || t.includes('toán 10') || t.includes('toan 10') || t.includes('khối mười') || /\b(khối\s+)?10\b/.test(t)) return 10
+    if (t.includes('lớp 6') || t.includes('khối 6') || t.includes('toán 6') || t.includes('toan 6') || t.includes('khối sáu') || /\b(khối\s+)?6\b/.test(t)) return 6
+    if (t.includes('lớp 7') || t.includes('khối 7') || t.includes('toán 7') || t.includes('toan 7') || t.includes('khối bảy') || /\b(khối\s+)?7\b/.test(t)) return 7
+    if (t.includes('lớp 8') || t.includes('khối 8') || t.includes('toán 8') || t.includes('toan 8') || t.includes('khối tám') || /\b(khối\s+)?8\b/.test(t)) return 8
+    if (t.includes('lớp 9') || t.includes('khối 9') || t.includes('toán 9') || t.includes('toan 9') || t.includes('khối chín') || /\b(khối\s+)?9\b/.test(t)) return 9
     return null
   }
 

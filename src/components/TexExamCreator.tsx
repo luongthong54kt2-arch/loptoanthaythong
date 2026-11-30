@@ -134,17 +134,31 @@ export default function TexExamCreator({ teacherId, onSave, onCancel }: TexExamC
 
       {step >= 3 && examData && pointsConfig && (
         <div className="space-y-6 animate-fade-in">
-          <div className="bg-teal-50 border border-teal-200 rounded-xl p-4 flex justify-between items-center">
-            <div>
-              <h3 className="font-bold text-teal-900 text-lg">{examData.title}</h3>
-              <p className="text-sm text-teal-700 mt-1">
-                Đã phân tích thành công: <strong>{examData.questions.length}</strong> câu hỏi. 
-                (Bao gồm <strong>{examData.images?.length || 0}</strong> hình ảnh/TikZ)
-              </p>
+          <div className="bg-teal-50 border border-teal-200 rounded-xl p-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex-1">
+                <label className="text-xs font-bold text-teal-800 uppercase tracking-wider block mb-1">
+                  Tên đề thi hiển thị trên hệ thống:
+                </label>
+                <input
+                  type="text"
+                  value={examData.title}
+                  onChange={(e) => setExamData({ ...examData, title: e.target.value })}
+                  className="w-full border border-teal-300 rounded-lg px-3 py-2 font-bold text-teal-900 text-base focus:ring-2 focus:ring-teal-500 bg-white"
+                  placeholder="Ví dụ: TOÁN 10 - CK1 - ĐỀ SỐ 01"
+                />
+              </div>
+              <button onClick={() => setStep(1)} className="text-xs text-teal-600 underline hover:text-teal-800 self-start sm:self-center">
+                Tải lại file khác
+              </button>
             </div>
-            <button onClick={() => setStep(1)} className="text-sm text-teal-600 underline hover:text-teal-800">
-              Tải lại file khác
-            </button>
+            <div className="text-xs text-teal-700 pt-2 border-t border-teal-200/60 flex flex-wrap items-center gap-3">
+              <span>Đã phân tích: <strong className="text-teal-900">{examData.questions.length}</strong> câu hỏi</span>
+              <span>•</span>
+              <span><strong className="text-teal-900">{examData.images?.length || 0}</strong> hình vẽ TikZ/Ảnh</span>
+              <span>•</span>
+              <span className="text-teal-600 italic">💡 Mẹo: Tên có <strong>Toán 10</strong> và <strong>CK1</strong> sẽ tự động vào Khối 10 & Thư mục Cuối kì 1</span>
+            </div>
           </div>
 
           <PointsConfigEditor 
