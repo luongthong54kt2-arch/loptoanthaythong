@@ -123,11 +123,25 @@ const ExamRoom: React.FC<ExamRoomProps> = ({ room, exam, student, existingSubmis
 
   const handleSubmit = useCallback(async (force = false, auto = false) => {
     if (!force && !showConfirmSubmit) { setShowConfirmSubmit(true); return; }
-    if (!exam || !submissionId || isSubmittingRef.current) return;
+    if (!exam || isSubmittingRef.current) return;
 
     isSubmittingRef.current = true;
     setIsSubmitting(true);
     setShowConfirmSubmit(false);
+
+    let activeSubId = submissionId;
+    if (!activeSubId) {
+      try {
+        await ensureSignedIn();
+        activeSubId = await createSubmission({ roomId: room.id, roomCode: room.code, examId: exam.id, student });
+        setSubmissionId(activeSubId);
+      } catch (createErr: any) {
+        isSubmittingRef.current = false;
+        setIsSubmitting(false);
+        alert('Không thể khởi tạo phiên nộp bài do mạng yếu. Vui lòng bấm "Nộp bài" lại!');
+        return;
+      }
+    }
 
     // FIX: Convert Date[] sang ISO string[] truoc khi gui Supabase
     // (Date object khong serialize dung vao JSONB -> co the gay treo request)
@@ -143,7 +157,7 @@ const ExamRoom: React.FC<ExamRoomProps> = ({ room, exam, student, existingSubmis
 
     try {
       const submission = await Promise.race([
-        submitExam(submissionId, userAnswers, exam, {
+        submitExam(activeSubId, userAnswers, exam, {
           tabSwitchCount,
           tabSwitchWarnings: safeWarnings as any,
           autoSubmitted: auto,
@@ -183,7 +197,7 @@ const ExamRoom: React.FC<ExamRoomProps> = ({ room, exam, student, existingSubmis
           const { data: checkSub } = await supabase
             .from('exam_submissions')
             .select('*')
-            .eq('id', submissionId)
+            .eq('id', activeSubId)
             .maybeSingle();
 
           if (checkSub && checkSub.status === 'submitted') {
@@ -221,7 +235,11 @@ const ExamRoom: React.FC<ExamRoomProps> = ({ room, exam, student, existingSubmis
       isSubmittingRef.current = false;
       setIsSubmitting(false);
     }
-  }, [exam, submissionId, userAnswers, tabSwitchCount, tabSwitchWarnings, timeLeft]);
+  }, [exam, submissionId, userAnswers, tabSwitchCount, tabSwitchWarnings, timeLeft, showConfirmSubmit, room.id, room.code, student, limit, onSubmitted]);
+
+  // ✅ Ref luôn giữ bản handleSubmit mới nhất (tránh lỗi stale closure khi hết giờ hoặc chuyển tab)
+  const handleSubmitRef = useRef(handleSubmit);
+  useEffect(() => { handleSubmitRef.current = handleSubmit; }, [handleSubmit]);
 
   const { reportTabSwitch, reportViolation, updateProgress, submitSession } = useExamSession({
     roomId: room.id, studentId: student.id, studentName: student.name,
@@ -244,7 +262,12 @@ const ExamRoom: React.FC<ExamRoomProps> = ({ room, exam, student, existingSubmis
   useEffect(() => {
     const t = setInterval(() => {
       setTimeLeft((p) => {
-        if (p <= 1) { submitSession(); handleSubmit(true, true); return 0; }
+        if (p <= 1) {
+          clearInterval(t);
+          submitSession();
+          handleSubmitRef.current(true, true);
+          return 0;
+        }
         return p - 1;
       });
     }, 1000);
@@ -261,7 +284,8 @@ const ExamRoom: React.FC<ExamRoomProps> = ({ room, exam, student, existingSubmis
       },
       onAutoSubmit: () => {
         reportViolation({ type: 'auto_submit', timestamp: new Date().toISOString(), detail: 'Chuyển tab quá nhiều lần' });
-        submitSession(); handleSubmit(true, true);
+        submitSession();
+        handleSubmitRef.current(true, true);
       }
     });
     return () => tabService.stop();
@@ -390,7 +414,7 @@ const ExamRoom: React.FC<ExamRoomProps> = ({ room, exam, student, existingSubmis
             </div>
             <button
               onClick={() => { if (!isSubmitting) setShowConfirmSubmit(true); }}
-              disabled={isSubmitting || !submissionId}
+              disabled={isSubmitting}
               className={`flex items-center gap-2 px-5 py-2 rounded-full font-bold text-sm text-white shadow-lg transition-all ${isSubmitting ? 'bg-gray-400 cursor-not-allowed' : 'bg-gradient-to-r from-amber-400 to-orange-500 hover:scale-105'}`}
             >
               {isSubmitting

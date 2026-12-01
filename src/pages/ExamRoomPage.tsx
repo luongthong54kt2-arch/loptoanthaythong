@@ -140,7 +140,7 @@ export default function ExamRoomPage() {
         answers: {},
         score: null,
         score_breakdown: {
-          shuffled_exam: nextExamData,
+          shuffled_exam: stripImagesFromExam(nextExamData),
           attempt_count: currentAttempt + 1,
           history: newHistory
         },

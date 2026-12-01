@@ -218,22 +218,31 @@ export const submitExam = async (
     }
   });
 
-  // ✅ FIX ROOT CAUSE: Lưu shuffled_exam vào score_breakdown
-  // Khi shuffle bật, câu hỏi được đánh số lại từ 1 (1,2,3...N).
-  // Nếu KHÔNG lưu lại, sau khi submit, giáo viên sẽ xem đề gốc (số 101,102...)
-  // nhưng answers lại dùng key 1,2,3... → mismatch → hiển thị "bỏ trống".
-  // Lấy attempt_count và shuffled_exam hiện tại để bảo toàn
-  const { data: existingSub } = await supabase
-    .from('exam_submissions')
-    .select('score_breakdown')
-    .eq('id', submissionId)
-    .maybeSingle();
-  const existingAttemptCount = existingSub?.score_breakdown?.attempt_count || 1;
-  const existingHistory = existingSub?.score_breakdown?.history || [];
-  const existingShuffled = existingSub?.score_breakdown?.shuffled_exam;
+  // ✅ FIX ROOT CAUSE: Lưu shuffled_exam (đã rút gọn ~25KB) vào score_breakdown
+  // KHÔNG tải toàn bộ score_breakdown cũ (có thể nặng 4.3MB với phiên mở trước khi tối ưu)
+  // Chỉ lấy đúng attempt_count và history (~50 bytes) để nộp tức thì kể cả mạng 3G/4G yếu.
+  let existingAttemptCount = 1;
+  let existingHistory: any[] = [];
+  try {
+    const { data: existingMeta } = await supabase
+      .from('exam_submissions')
+      .select('attempt_count:score_breakdown->attempt_count, history:score_breakdown->history')
+      .eq('id', submissionId)
+      .maybeSingle();
+    if (existingMeta) {
+      if (typeof (existingMeta as any).attempt_count === 'number') {
+        existingAttemptCount = (existingMeta as any).attempt_count;
+      }
+      if (Array.isArray((existingMeta as any).history)) {
+        existingHistory = (existingMeta as any).history;
+      }
+    }
+  } catch (metaErr) {
+    console.warn('Skip reading existing meta, using defaults:', metaErr);
+  }
 
   // ✅ Đảm bảo shuffled_exam luôn ở định dạng tối ưu siêu nhẹ (~25KB)
-  const examForStorage = stripImagesFromExam(existingShuffled || exam);
+  const examForStorage = stripImagesFromExam(exam);
 
   const fullBreakdown = {
     ...scoreBreakdown,
@@ -247,27 +256,39 @@ export const submitExam = async (
     d instanceof Date ? d.toISOString() : String(d)
   );
 
-  const { data, error } = await supabase
-    .from('exam_submissions')
-    .update({
-      answers: normalizedAnswers,
-      status: 'submitted',
-      submitted_at: new Date().toISOString(),
-      tab_switches: metrics.tabSwitchCount,
-      tab_switch_warnings: safeWarnings,
-      duration: metrics.duration,
-      score: scoreBreakdown.totalScore,
-      score_breakdown: fullBreakdown   // ← bao gồm cả shuffled_exam
-    })
-    .eq('id', submissionId)
-    .select()
-    .single();
+  const payload = {
+    answers: normalizedAnswers,
+    status: 'submitted',
+    submitted_at: new Date().toISOString(),
+    tab_switches: metrics.tabSwitchCount,
+    tab_switch_warnings: safeWarnings,
+    duration: metrics.duration,
+    score: scoreBreakdown.totalScore,
+    score_breakdown: fullBreakdown   // ← bao gồm cả shuffled_exam (~25KB)
+  };
 
-  if (error) {
-    console.error('submitExam DB error:', JSON.stringify(error));
-    throw error;
+  // ✅ Tự động thử lại 1 lần nếu gặp lỗi mạng chập chờn
+  let lastError: any = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const { data, error } = await supabase
+      .from('exam_submissions')
+      .update(payload)
+      .eq('id', submissionId)
+      .select()
+      .single();
+
+    if (!error && data) {
+      return data;
+    }
+    lastError = error;
+    console.warn(`submitExam DB attempt ${attempt + 1} error:`, JSON.stringify(error));
+    if (attempt === 0) {
+      await new Promise((r) => setTimeout(r, 1500));
+    }
   }
-  return data;
+
+  console.error('submitExam DB error:', JSON.stringify(lastError));
+  throw lastError;
 };
 
 export const saveAnswersProgress = async (

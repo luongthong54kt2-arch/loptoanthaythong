@@ -370,27 +370,47 @@ const PDFExamRoom: React.FC<PDFExamRoomProps> = ({
   // Submit
   const handleSubmit = async (auto = false) => {
     if (isSubmitting || isSubmitted) return;
-    if (!submissionId) { alert('Lỗi phiên thi. Vui lòng thử lại.'); return; }
     setIsSubmitting(true); setShowConfirm(false);
+    let activeSubId = submissionId;
+    if (!activeSubId) {
+      try {
+        await ensureSignedIn();
+        activeSubId = await createSubmission({ roomId: room.id, roomCode: room.code, examId: exam.id, student });
+        setSubmissionId(activeSubId);
+      } catch {
+        setIsSubmitting(false);
+        alert('Lỗi khởi tạo phiên thi do mạng yếu. Vui lòng bấm Nộp bài lại.');
+        return;
+      }
+    }
     submitSession();
-    
+
+    const safeWarnings = (tabWarnings || []).map((d: any) =>
+      d instanceof Date ? d.toISOString() : String(d)
+    );
+    const timeoutPromise = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('TIMEOUT')), 45_000)
+    );
+
     try {
       const merged = mergeAnswers(mcAnswers, tfAnswers, saAnswers, writingAnswers);
-      const submission = await submitExam(
-        submissionId, merged, exam,
-        { 
-          tabSwitchCount, 
-          tabSwitchWarnings: tabWarnings, 
-          autoSubmitted: auto,
-          duration: (limit * 60) - timeLeft // ✅ Đã sửa tính duration bằng biến limit
-        },
-      );
-      
+      const submission = await Promise.race([
+        submitExam(
+          activeSubId, merged, exam,
+          {
+            tabSwitchCount,
+            tabSwitchWarnings: safeWarnings as any,
+            autoSubmitted: auto,
+            duration: (limit * 60) - timeLeft
+          },
+        ),
+        timeoutPromise
+      ]);
+
       if (submission) {
         setIsSubmitted(true);
         if (hasSolution) setLeftPanel('solution');
-        
-        // ✅ Tái cấu trúc submission để tương thích hoàn toàn với ResultView cũ
+
         const breakdown = submission.score_breakdown || {};
         const correctMC = breakdown.multipleChoice?.correct || 0;
         const correctTF = breakdown.trueFalse?.correct || 0;
@@ -405,21 +425,26 @@ const PDFExamRoom: React.FC<PDFExamRoomProps> = ({
           correctCount: totalCorrect,
           wrongCount: totalQ - totalCorrect,
           totalQuestions: totalQ,
-          // ✅ FIX 3: Truyền link PDF để ResultView hiển thị nút "Xem lại đề thi"
           examPdfUrl: pdfUrl || drivePdfUrl || undefined,
         };
 
         onSubmitted(formattedSubmission);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      alert('Có lỗi khi nộp bài. Vui lòng thử lại.');
+      if (err?.message === 'TIMEOUT') {
+        alert('Kết nối mạng chậm! Vui lòng bấm "Nộp bài" lại để hệ thống hoàn tất.');
+      } else {
+        alert('Có lỗi khi nộp bài: ' + (err?.message || 'Lỗi mạng') + '. Vui lòng thử lại.');
+      }
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const handleAutoSubmit = useCallback(() => handleSubmit(true), []);
+  const handleSubmitRef = useRef(handleSubmit);
+  useEffect(() => { handleSubmitRef.current = handleSubmit; });
+  const handleAutoSubmit = useCallback(() => handleSubmitRef.current(true), []);
 
   // ─── Render ────────────────────────────────────────────────────────────────
 
