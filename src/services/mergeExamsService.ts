@@ -40,7 +40,16 @@ function shuffleMCOptions(question: Question): Question {
     }
   }
 
-  return { ...question, options: shuffledOpts, correctAnswer: newCorrectAnswer };
+  // ✅ Cập nhật dòng "Chọn đáp án X" trong lời giải cho khớp chữ cái mới sau khi xáo
+  let updatedSolution = question.solution;
+  if (typeof updatedSolution === 'string' && newCorrectAnswer) {
+    updatedSolution = updatedSolution.replace(
+      /(Chọn\s+(?:đáp\s+án\s+)?)([A-D])(\b|\.)/gi,
+      `$1${newCorrectAnswer}$3`
+    );
+  }
+
+  return { ...question, options: shuffledOpts, correctAnswer: newCorrectAnswer, solution: updatedSolution };
 }
 
 // ─── Xáo trộn mệnh đề Đúng/Sai (a, b, c); d giữ nguyên ──────────────────

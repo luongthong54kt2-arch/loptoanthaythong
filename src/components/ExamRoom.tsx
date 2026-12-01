@@ -521,19 +521,12 @@ const QuestionCard: React.FC<any> = ({ question, displayNum, userAnswer, onChang
     }).filter(Boolean);
   }, [questionImages]);
 
+  // ✅ FIX DOUBLE-SHUFFLE: ExamRoomPage đã xáo đề & phương án (shuffleExamForStudent)
+  // và lưu vào shuffled_exam. KHÔNG xáo thêm lần 2 trong QuestionCard để chữ cái A/B/C/D
+  // trên màn hình làm bài khớp 100% với màn hình xem lại kết quả (ResultView).
   const shuffledOptions = useMemo(() => {
-    if (!question.options) return [];
-    // ✅ FIX: Phòng KHÔNG bật xáo trộn → giữ nguyên thứ tự phương án gốc.
-    if (!shuffleEnabled) return question.options;
-    if (qType === 'multiple_choice') return seededShuffle(question.options, shuffleSeed);
-    if (qType === 'true_false') {
-      const dOpt = question.options.find((o: any) => o.letter.toLowerCase() === 'd');
-      const movable = question.options.filter((o: any) => o.letter.toLowerCase() !== 'd');
-      const shuffled = seededShuffle(movable, shuffleSeed);
-      return dOpt ? [...shuffled, dOpt] : shuffled;
-    }
-    return question.options;
-  }, [question.options, qType, shuffleSeed, shuffleEnabled]);
+    return question.options || [];
+  }, [question.options]);
 
   // ✅ Định dạng Icon và Label theo loại câu hỏi
   const TypeBadge = {

@@ -111,15 +111,23 @@ export function rehydrateShuffledExam(shuffledExam: any, originalExamData: any):
     );
 
     if (origQ) {
+      const finalCorrect = sq.correctAnswer || origQ.correctAnswer;
+      let rehydratedSol = origQ.solution || sq.solution;
+      if (sq.type === 'multiple_choice' && typeof rehydratedSol === 'string' && finalCorrect) {
+        rehydratedSol = rehydratedSol.replace(
+          /(Chọn\s+(?:đáp\s+án\s+)?)([A-D])(\b|\.)/gi,
+          `$1${finalCorrect}$3`
+        );
+      }
       return {
         ...origQ,
         ...sq,
         text: origQ.text || sq.text,
-        solution: origQ.solution || sq.solution,
+        solution: rehydratedSol,
         images: origQ.images && origQ.images.length > 0 ? origQ.images : sq.images,
         number: sq.number,
         options: sq.options || origQ.options,
-        correctAnswer: sq.correctAnswer || origQ.correctAnswer
+        correctAnswer: finalCorrect
       };
     }
     return sq;
