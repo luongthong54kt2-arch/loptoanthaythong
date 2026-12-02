@@ -369,7 +369,7 @@ const ExamRoom: React.FC<ExamRoomProps> = ({ room, exam, student, existingSubmis
 
   return (
     <div className="min-h-screen" style={{ background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)' }}>
-      <DynamicWatermark studentId={student.id} studentName={student.name} roomCode={room.code} />
+      <DynamicWatermark studentId={student.id} studentName={student?.name || (student as any)?.full_name || 'Học sinh'} roomCode={room.code} />
 
       {isKicked && (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
@@ -389,10 +389,10 @@ const ExamRoom: React.FC<ExamRoomProps> = ({ room, exam, student, existingSubmis
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center text-lg font-bold text-white">
-                {(student?.name || 'HS').charAt(0).toUpperCase()}
+                {(student?.name || (student as any)?.full_name || 'HS').charAt(0).toUpperCase()}
               </div>
               <div>
-                <p className="font-bold text-white leading-tight">{student?.name || 'Học sinh'}</p>
+                <p className="font-bold text-white leading-tight">{student?.name || (student as any)?.full_name || 'Học sinh'}</p>
                 <p className="text-xs text-teal-100">Mã: <span className="font-mono font-semibold">{room.code}</span></p>
               </div>
             </div>

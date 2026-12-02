@@ -388,7 +388,7 @@ function processLatexText(text: string): string {
   if (!text) return '';
   text = stripMetaCommands(text);
   text = preProcessEquationCommands(text);
-  text = transformNonMath(text, t => t.replace(/%[^\n]*/g, ''));
+  text = transformNonMath(text, t => t.replace(/(?<!\\)%[^\n]*/g, ''));
   text = convertTabularToHtml(text);
   text = convertListsToHtml(text);
   text = transformNonMath(text, t => {
@@ -416,7 +416,7 @@ function processLatexSolution(text: string, images: ExtendedImageData[]): string
   if (!text) return '';
   text = stripMetaCommands(text);
   text = preProcessEquationCommands(text);
-  text = text.replace(/%[^\n]*/g, '');
+  text = transformNonMath(text, t => t.replace(/(?<!\\)%[^\n]*/g, ''));
   text = inlineTikzAsHtml(text, images);
   text = convertTabularToHtml(text);
   text = convertListsToHtml(text);

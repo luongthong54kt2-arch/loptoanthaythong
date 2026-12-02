@@ -5,7 +5,7 @@ import ResultView from '@/components/ResultView'
 import PDFExamRoom from '@/components/PDFExamRoom'
 import ExamRoom from '@/components/ExamRoom' // ✅ IMPORT GIAO DIỆN CHUNG
 import { shuffleExamForStudent } from '@/services/mergeExamsService'
-import { stripImagesFromExam, rehydrateShuffledExam } from '@/services/submissionService'
+import { ensureSignedIn, stripImagesFromExam, rehydrateShuffledExam } from '@/services/submissionService'
 import toast from 'react-hot-toast'
 
 export default function ExamRoomPage() {
@@ -135,7 +135,8 @@ export default function ExamRoomPage() {
         nextExamData = shuffleExamForStudent(exam.data);
       }
 
-      await supabase.from('exam_submissions').update({
+      await ensureSignedIn();
+      const { error: retryErr } = await supabase.from('exam_submissions').update({
         status: 'in_progress',
         answers: {},
         score: null,
@@ -149,6 +150,7 @@ export default function ExamRoomPage() {
         tab_switch_warnings: [],
         duration: 0
       }).eq('id', submissionId);
+      if (retryErr) throw retryErr;
       window.location.reload(); 
     } catch (e) {
       toast.error('Lỗi khi làm mới bài thi');
