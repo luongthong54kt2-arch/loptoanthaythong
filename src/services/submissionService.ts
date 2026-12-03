@@ -3,6 +3,7 @@ import { supabase } from '@/lib/supabase';
 import { calculateScore } from './scoringService';
 import { gradeEssayWithGemini } from './essayGradingService';
 import { Exam, StudentInfo } from '../types';
+import { syncMCQSolutionLetter } from './mergeExamsService';
 
 export const ensureSignedIn = async () => {
   const { data: { session } } = await supabase.auth.getSession();
@@ -113,11 +114,8 @@ export function rehydrateShuffledExam(shuffledExam: any, originalExamData: any):
     if (origQ) {
       const finalCorrect = sq.correctAnswer || origQ.correctAnswer;
       let rehydratedSol = origQ.solution || sq.solution;
-      if (sq.type === 'multiple_choice' && typeof rehydratedSol === 'string' && finalCorrect) {
-        rehydratedSol = rehydratedSol.replace(
-          /(Chọn\s+(?:đáp\s+án\s+)?)([A-D])(\b|\.)/gi,
-          `$1${finalCorrect}$3`
-        );
+      if (sq.type === 'multiple_choice' && finalCorrect) {
+        rehydratedSol = syncMCQSolutionLetter(rehydratedSol, finalCorrect);
       }
       return {
         ...origQ,

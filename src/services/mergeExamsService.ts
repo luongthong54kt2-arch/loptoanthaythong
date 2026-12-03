@@ -12,6 +12,22 @@ function shuffle<T>(arr: T[]): T[] {
   return a;
 }
 
+// ─── Đồng bộ chữ cái đáp án trong lời giải (hỗ trợ cả LaTeX $C$, \textbf{C}, <b>C</b>) ────
+export function syncMCQSolutionLetter(solution: unknown, newLetter?: string): any {
+  if (typeof solution !== 'string' || !newLetter) return solution;
+  const target = newLetter.trim().toUpperCase();
+  if (!/^[A-D]$/.test(target)) return solution;
+  return solution
+    .replace(
+      /((?:Chọn|Đáp\s+án(?:\s+đúng)?)\s*(?:đáp\s+án|phương\s+án)?\s*(?::\s*)?(?:\$|\\textbf\{|<b>|<strong>)*\s*)([A-D])(?=(?:\s*(?:\$|\}|<\/b>|<\/strong>)?(?:\b|\.|\s|<|$)))/gi,
+      `$1${target}`
+    )
+    .replace(
+      /(\bphương\s+án\s+(?:\$|\\textbf\{|<b>|<strong>)*\s*)([A-D])(?=(?:\s*(?:\$|\}|<\/b>|<\/strong>)?\s+là\s+(?:đúng|sai|khẳng\s+định)))/gi,
+      `$1${target}`
+    );
+}
+
 // ─── Xáo trộn phương án trắc nghiệm (A/B/C/D), cập nhật correctAnswer ────
 function shuffleMCOptions(question: Question): Question {
   if (!question.options || question.options.length === 0) return question;
@@ -40,14 +56,8 @@ function shuffleMCOptions(question: Question): Question {
     }
   }
 
-  // ✅ Cập nhật dòng "Chọn đáp án X" trong lời giải cho khớp chữ cái mới sau khi xáo
-  let updatedSolution = question.solution;
-  if (typeof updatedSolution === 'string' && newCorrectAnswer) {
-    updatedSolution = updatedSolution.replace(
-      /(Chọn\s+(?:đáp\s+án\s+)?)([A-D])(\b|\.)/gi,
-      `$1${newCorrectAnswer}$3`
-    );
-  }
+  // ✅ Cập nhật dòng "Chọn đáp án X" (kể cả dạng $X$) trong lời giải cho khớp chữ cái mới sau khi xáo
+  const updatedSolution = syncMCQSolutionLetter(question.solution, newCorrectAnswer);
 
   return { ...question, options: shuffledOpts, correctAnswer: newCorrectAnswer, solution: updatedSolution };
 }

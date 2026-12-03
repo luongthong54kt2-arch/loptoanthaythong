@@ -3,6 +3,7 @@ import React from 'react';
 import { Submission, Room, Exam, Question, QuestionOption } from '../types';
 import MathText from './MathText';
 import { formatScore } from '../services/scoringService';
+import { syncMCQSolutionLetter } from '../services/mergeExamsService';
 
 interface ResultViewProps {
   submission: Submission;
@@ -420,7 +421,7 @@ const MultipleChoiceReview: React.FC<{
           {showExplanations && question.solution && (
             <div className="mt-3 p-3 bg-blue-50 border-l-4 border-blue-400 rounded-r-xl">
               <span className="text-blue-700 font-bold text-sm">💡 Lời giải: </span>
-              <div className="text-sm text-gray-700 mt-1"><MathText html={question.solution} block /></div>
+              <div className="text-sm text-gray-700 mt-1"><MathText html={syncMCQSolutionLetter(question.solution, correctAnswer)} block /></div>
             </div>
           )}
         </div>
