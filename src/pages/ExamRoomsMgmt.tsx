@@ -47,7 +47,7 @@ export default function ExamRoomsMgmt() {
     class_id: '',
     time_limit: 45,
     status: 'active',
-    settings: { shuffle: true, allowRetry: false, varyNumbersOnRetry: false, showCorrectAnswers: false, showExplanations: false }
+    settings: { shuffle: true, allowRetry: true, varyNumbersOnRetry: true, showCorrectAnswers: false, showExplanations: false }
   })
 
   useEffect(() => {
@@ -80,7 +80,7 @@ export default function ExamRoomsMgmt() {
       setModalGrade('')
       setForm({ 
         exam_id: '', class_id: '', time_limit: 45, status: 'active', 
-        settings: { shuffle: true, allowRetry: false, varyNumbersOnRetry: false, showCorrectAnswers: false, showExplanations: false } 
+        settings: { shuffle: true, allowRetry: true, varyNumbersOnRetry: true, showCorrectAnswers: false, showExplanations: false } 
       })
     } catch (e: any) {
       toast.error(editingRoomId ? 'Lỗi khi cập nhật phòng thi' : 'Lỗi khi mở phòng thi')
@@ -340,7 +340,7 @@ export default function ExamRoomsMgmt() {
             setModalGrade(typeof activeGrade === 'number' ? activeGrade : '')
             setForm({ 
               exam_id: '', class_id: '', time_limit: 45, status: 'active', 
-              settings: { shuffle: true, allowRetry: false, varyNumbersOnRetry: false, showCorrectAnswers: false, showExplanations: false } 
+              settings: { shuffle: true, allowRetry: true, varyNumbersOnRetry: true, showCorrectAnswers: false, showExplanations: false } 
             })
             setModalOpen(true)
           }} 
