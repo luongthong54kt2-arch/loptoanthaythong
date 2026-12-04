@@ -5,6 +5,7 @@ import { format, subDays, startOfMonth, endOfMonth } from 'date-fns'
 import { CalendarCheck, Trophy, BookOpen, GraduationCap, AlertCircle, Clock, ChevronDown, ChevronUp, CheckCircle, XCircle } from 'lucide-react'
 import MathText from '@/components/MathText'
 import { rehydrateShuffledExam } from '@/services/submissionService'
+import { isShortAnswerCorrect } from '@/services/scoringService'
 import toast from 'react-hot-toast'
 
 const BANK_ID      = import.meta.env.VITE_BANK_ID      || 'VCB'
@@ -538,8 +539,7 @@ export default function StudentProgressPage() {
                         isCorrect = JSON.stringify(ua) === JSON.stringify(ca)
                       } catch { isCorrect = false }
                     } else {
-                      const norm = (s: string) => (s||'').toLowerCase().replace(/\s+/g,'').replace(/,/g,'.').trim()
-                      isCorrect = !!userAnswer && norm(String(userAnswer)) === norm(String(correctAnswer))
+                      isCorrect = isShortAnswerCorrect(String(userAnswer ?? ''), String(correctAnswer ?? ''))
                     }
 
                     const hasAnswer = userAnswer !== undefined && userAnswer !== null && userAnswer !== ''

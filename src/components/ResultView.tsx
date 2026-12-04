@@ -2,7 +2,7 @@
 import React from 'react';
 import { Submission, Room, Exam, Question, QuestionOption } from '../types';
 import MathText from './MathText';
-import { formatScore } from '../services/scoringService';
+import { formatScore, isShortAnswerCorrect } from '../services/scoringService';
 import { syncMCQSolutionLetter } from '../services/mergeExamsService';
 
 interface ResultViewProps {
@@ -614,14 +614,7 @@ const ShortAnswerReview: React.FC<{
   showCorrectAnswers: boolean;
   showExplanations: boolean;
 }> = ({ question, userAnswer, correctAnswer, showCorrectAnswers, showExplanations }) => {
-  const normalizeAnswer = (answer: string): string => {
-    let norm = (answer || '').toLowerCase().replace(/\s+/g, '').replace(/,/g, '.').trim();
-    const numValue = Number(norm);
-    if (!isNaN(numValue) && norm !== '') return numValue.toString();
-    return norm;
-  };
-
-  const isCorrect = normalizeAnswer(userAnswer || '') === normalizeAnswer(correctAnswer);
+  const isCorrect = isShortAnswerCorrect(userAnswer, correctAnswer);
   const isUnanswered = !userAnswer;
   const safeUser = escapeHtml(userAnswer || '');
   const safeCorrect = escapeHtml(correctAnswer || '');

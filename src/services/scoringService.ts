@@ -170,11 +170,88 @@ export function calculateTrueFalsePoints(
   return parseFloat((maxPointsPerQuestion * ratio).toFixed(4));
 }
 
-function normalizeAnswer(answer: string): string {
-  let norm = (answer || '').toLowerCase().replace(/\s+/g, '').replace(/,/g, '.').trim();
-  const numValue = Number(norm);
-  if (!isNaN(numValue) && norm !== '') return numValue.toString();
-  return norm;
+function gcdBigInt(a: bigint, b: bigint): bigint {
+  let x = a < 0n ? -a : a;
+  let y = b < 0n ? -b : b;
+  while (y !== 0n) {
+    const t = x % y;
+    x = y;
+    y = t;
+  }
+  return x === 0n ? 1n : x;
+}
+
+function parseDecimalToRational(str: string): { num: bigint; den: bigint } | null {
+  const m = str.match(/^([+-]?)(?:(\d+)(?:\.(\d+))?|\.(\d+))$/);
+  if (!m) return null;
+  const sign = m[1] === '-' ? -1n : 1n;
+  const intPart = m[2] || '0';
+  const fracPart = m[3] || m[4] || '';
+  const num = sign * BigInt(intPart + fracPart);
+  const den = 10n ** BigInt(fracPart.length);
+  return { num, den };
+}
+
+function parseRational(raw: string): { num: bigint; den: bigint } | null {
+  let s = (raw || '').trim().replace(/\s+/g, '');
+  if (!s) return null;
+  s = s.replace(/^\$+|\$+$/g, '').replace(/^\\\(|\\\)$/g, '');
+  s = s.replace(/\{,\}/g, '.').replace(/,/g, '.');
+  s = s.replace(/^([+-]?)\\(?:d|t)?frac\{([^{}]+)\}\{([^{}]+)\}$/, '$1$2/$3');
+
+  let outerSign = 1n;
+  const parenMatch = s.match(/^([+-]?)\(([^()]+)\)$/);
+  if (parenMatch) {
+    if (parenMatch[1] === '-') outerSign = -1n;
+    s = parenMatch[2];
+  }
+
+  const direct = parseDecimalToRational(s);
+  if (direct) {
+    return { num: outerSign * direct.num, den: direct.den };
+  }
+
+  const slashIdx = s.indexOf('/');
+  if (slashIdx > 0 && slashIdx === s.lastIndexOf('/')) {
+    const left = s.slice(0, slashIdx).replace(/[{}]/g, '');
+    const right = s.slice(slashIdx + 1).replace(/[{}]/g, '');
+    const r1 = parseDecimalToRational(left);
+    const r2 = parseDecimalToRational(right);
+    if (r1 && r2 && r2.num !== 0n) {
+      let num = outerSign * r1.num * r2.den;
+      let den = r1.den * r2.num;
+      if (den < 0n) {
+        num = -num;
+        den = -den;
+      }
+      return { num, den };
+    }
+  }
+  return null;
+}
+
+export function normalizeAnswer(answer: string): string {
+  const trimmed = (answer || '').trim();
+  if (!trimmed) return '';
+  const rat = parseRational(trimmed);
+  if (rat) {
+    if (rat.num === 0n) return '0';
+    const g = gcdBigInt(rat.num, rat.den);
+    const num = rat.num / g;
+    const den = rat.den / g;
+    return den === 1n ? num.toString() : `${num.toString()}/${den.toString()}`;
+  }
+  return trimmed.toLowerCase().replace(/\s+/g, '').replace(/\{,\}/g, '.').replace(/,/g, '.');
+}
+
+export function isShortAnswerCorrect(
+  userAnswer: string | undefined,
+  correctAnswer: string | undefined
+): boolean {
+  const normUser = normalizeAnswer(userAnswer || '');
+  const normCorrect = normalizeAnswer(correctAnswer || '');
+  if (!normUser || !normCorrect) return false;
+  return normUser === normCorrect;
 }
 
 function getQuestionPointsConfig(
@@ -317,7 +394,7 @@ export function calculateScore(
       saPoints += pointsPerQuestion;
 
       if (userAnswer && correctAnswer) {
-        if (normalizeAnswer(userAnswer) === normalizeAnswer(correctAnswer)) {
+        if (isShortAnswerCorrect(userAnswer, correctAnswer)) {
           breakdown.shortAnswer.correct++;
           breakdown.shortAnswer.points += pointsPerQuestion;
         }

@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Submission, Exam, Question, QuestionOption, Room } from '../types';
-import { formatScore, getGrade } from '../services/scoringService';
+import { formatScore, getGrade, isShortAnswerCorrect } from '../services/scoringService';
 import { rehydrateShuffledExam } from '../services/submissionService';
 import MathText from './MathText';
 import { supabase } from '@/lib/supabase';
@@ -25,14 +25,6 @@ function getAnswerValue(answers: any, qNumber: number | string): string | undefi
 function getTFBreakdown(details: any, qNumber: number | string): any {
   if (!details) return undefined;
   return details[qNumber] ?? details[String(qNumber)] ?? details[Number(qNumber)];
-}
-
-// ✅ Re-export normalizeAnswer để dùng trong ShortAnswerDetail
-function normalizeAnswer(ans: string): string {
-  let norm = (ans || '').toLowerCase().replace(/\s+/g, '').replace(/,/g, '.').trim();
-  const numValue = Number(norm);
-  if (!isNaN(numValue) && norm !== '') return numValue.toString();
-  return norm;
 }
 
 // ✅ Helper: Kiếm tra câu trả lời có đúng hay không
@@ -76,7 +68,7 @@ function isQuestionCorrect(question: any, submission: any, partNum: number, sbRa
 
   if (partNum === 3) { // Short answer
     const userAnswer = getAnswerValue(submission?.answers, qNum);
-    return !!userAnswer && normalizeAnswer(userAnswer) === normalizeAnswer(question.correctAnswer || '');
+    return isShortAnswerCorrect(userAnswer, question.correctAnswer);
   }
 
   if (partNum === 4) { // Essay
@@ -707,7 +699,7 @@ const TrueFalseDetail = ({ question, userAnswer, breakdown, displayIndex, maxPoi
 
 // ─── TRẢ LỜI NGẮN ────────────────────────────────────────────────────────────
 const ShortAnswerDetail = ({ question, userAnswer, displayIndex, maxPoints = 0 }) => {
-  const isCorrect = !!userAnswer && normalizeAnswer(userAnswer) === normalizeAnswer(question.correctAnswer || '');
+  const isCorrect = isShortAnswerCorrect(userAnswer, question.correctAnswer);
   const earnedPoints = isCorrect ? maxPoints : 0;
 
   return (

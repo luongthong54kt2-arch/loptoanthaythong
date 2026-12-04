@@ -3,6 +3,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '@/lib/supabase';
 import MathText from '@/components/MathText';
 import { parseTFAnswer, serializeTFAnswer } from './ExamRoom';
+import { isShortAnswerCorrect } from '../services/scoringService';
 import { Check as CheckIcon, X as XIcon } from 'lucide-react';
 
 interface LessonExamRoomProps {
@@ -73,7 +74,7 @@ export default function LessonExamRoom({ examId, studentName, onSubmitted, onExi
           if (correctParts === 4) tfCorrect++;
         }
       } else if (q.type === 'short_answer') {
-        saTotal++; if (uAns && q.correctAnswer && String(uAns).trim().toLowerCase() === String(q.correctAnswer).trim().toLowerCase()) saCorrect++;
+        saTotal++; if (isShortAnswerCorrect(uAns, q.correctAnswer)) saCorrect++;
       }
     });
 

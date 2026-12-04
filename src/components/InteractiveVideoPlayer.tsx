@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import MathText from './MathText';
 import toast from 'react-hot-toast';
+import { isShortAnswerCorrect } from '../services/scoringService';
 
 interface InteractiveVideoPlayerProps {
   lesson: any;
@@ -79,7 +80,7 @@ export default function InteractiveVideoPlayer({ lesson, onComplete }: Interacti
     const isCorrect = 
       activeQuestion.type === 'multiple_choice' 
         ? selectedAnswer === activeQuestion.correctAnswer
-        : selectedAnswer.trim().toLowerCase() === activeQuestion.correctAnswer.trim().toLowerCase();
+        : isShortAnswerCorrect(selectedAnswer, activeQuestion.correctAnswer);
 
     if (isCorrect) {
       toast.success('Chính xác! Tiếp tục xem video.');
