@@ -4,7 +4,7 @@ import { supabase } from '@/lib/supabase'
 import ResultView from '@/components/ResultView' 
 import PDFExamRoom from '@/components/PDFExamRoom'
 import ExamRoom from '@/components/ExamRoom' // ✅ IMPORT GIAO DIỆN CHUNG
-import { shuffleExamForStudent } from '@/services/mergeExamsService'
+import { prepareExamForAttempt } from '@/services/mergeExamsService'
 import { ensureSignedIn, stripImagesFromExam, rehydrateShuffledExam } from '@/services/submissionService'
 import toast from 'react-hot-toast'
 
@@ -64,8 +64,12 @@ export default function ExamRoomPage() {
 
         if (submission && submission.score_breakdown?.shuffled_exam) {
           finalExamData = rehydrateShuffledExam(submission.score_breakdown.shuffled_exam, examData.data);
-        } else if (!isPdf && roomData.settings?.shuffle) {
-          finalExamData = shuffleExamForStudent(examData.data);
+        } else if (!isPdf && (roomData.settings?.shuffle || roomData.settings?.varyNumbersOnRetry)) {
+          finalExamData = prepareExamForAttempt(examData.data, {
+            shuffle: !!roomData.settings?.shuffle,
+            varyNumbersOnRetry: !!roomData.settings?.varyNumbersOnRetry,
+            attempt: 1,
+          });
         }
 
         setCurrentExamData(finalExamData);
@@ -108,10 +112,13 @@ export default function ExamRoomPage() {
   }, [roomId, navigate])
 
   const handleRetry = async () => {
-    if (!confirm('Bạn có muốn thi lại? Kết quả cũ sẽ bị xóa hoàn toàn.')) return;
+    const retryPrompt = room?.settings?.varyNumbersOnRetry
+      ? 'Bạn có muốn thi lại với bộ số liệu mới? Kết quả cũ sẽ được lưu vào lịch sử.'
+      : 'Bạn có muốn thi lại? Kết quả cũ sẽ bị xóa hoàn toàn.';
+    if (!confirm(retryPrompt)) return;
     try {
-      const currentAttempt = submittedResult?.score_breakdown?.attempt_count || submittedResult?.scoreBreakDown?.attempt_count || 1;
-      const currentHistory = submittedResult?.score_breakdown?.history || submittedResult?.scoreBreakDown?.history || [];
+      const currentAttempt = submittedResult?.score_breakdown?.attempt_count || submittedResult?.scoreBreakdown?.attempt_count || (submittedResult as any)?.scoreBreakDown?.attempt_count || 1;
+      const currentHistory = submittedResult?.score_breakdown?.history || submittedResult?.scoreBreakdown?.history || (submittedResult as any)?.scoreBreakDown?.history || [];
       
       const finishedAttemptData = {
         attempt: currentAttempt,
@@ -131,8 +138,12 @@ export default function ExamRoomPage() {
       const isPdf = !hasRealQuestions && (!!exam?.data?.pdfUrl || !!exam?.data?.pdfDriveUrl || !!exam?.data?.pdfBase64);
       
       let nextExamData = exam?.data;
-      if (!isPdf && room?.settings?.shuffle) {
-        nextExamData = shuffleExamForStudent(exam.data);
+      if (!isPdf && (room?.settings?.shuffle || room?.settings?.varyNumbersOnRetry)) {
+        nextExamData = prepareExamForAttempt(exam.data, {
+          shuffle: !!room?.settings?.shuffle,
+          varyNumbersOnRetry: !!room?.settings?.varyNumbersOnRetry,
+          attempt: currentAttempt + 1,
+        });
       }
 
       await ensureSignedIn();

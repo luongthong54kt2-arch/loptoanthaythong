@@ -41,13 +41,13 @@ export default function ExamRoomsMgmt() {
     class_id: string;
     time_limit: number;
     status: 'waiting' | 'active' | 'closed';
-    settings: { shuffle: boolean; allowRetry: boolean; showCorrectAnswers: boolean; showExplanations: boolean };
+    settings: { shuffle: boolean; allowRetry: boolean; varyNumbersOnRetry: boolean; showCorrectAnswers: boolean; showExplanations: boolean };
   }>({
     exam_id: '',
     class_id: '',
     time_limit: 45,
     status: 'active',
-    settings: { shuffle: true, allowRetry: false, showCorrectAnswers: false, showExplanations: false }
+    settings: { shuffle: true, allowRetry: false, varyNumbersOnRetry: false, showCorrectAnswers: false, showExplanations: false }
   })
 
   useEffect(() => {
@@ -80,7 +80,7 @@ export default function ExamRoomsMgmt() {
       setModalGrade('')
       setForm({ 
         exam_id: '', class_id: '', time_limit: 45, status: 'active', 
-        settings: { shuffle: true, allowRetry: false, showCorrectAnswers: false, showExplanations: false } 
+        settings: { shuffle: true, allowRetry: false, varyNumbersOnRetry: false, showCorrectAnswers: false, showExplanations: false } 
       })
     } catch (e: any) {
       toast.error(editingRoomId ? 'Lỗi khi cập nhật phòng thi' : 'Lỗi khi mở phòng thi')
@@ -97,7 +97,14 @@ export default function ExamRoomsMgmt() {
       class_id: room.class_id || '',
       time_limit: room.time_limit,
       status: room.status,
-      settings: room.settings || { shuffle: true, allowRetry: false, showCorrectAnswers: false, showExplanations: false }
+      settings: {
+        shuffle: true,
+        allowRetry: false,
+        varyNumbersOnRetry: false,
+        showCorrectAnswers: false,
+        showExplanations: false,
+        ...(room.settings || {}),
+      }
     })
     setModalOpen(true)
   }
@@ -333,7 +340,7 @@ export default function ExamRoomsMgmt() {
             setModalGrade(typeof activeGrade === 'number' ? activeGrade : '')
             setForm({ 
               exam_id: '', class_id: '', time_limit: 45, status: 'active', 
-              settings: { shuffle: true, allowRetry: false, showCorrectAnswers: false, showExplanations: false } 
+              settings: { shuffle: true, allowRetry: false, varyNumbersOnRetry: false, showCorrectAnswers: false, showExplanations: false } 
             })
             setModalOpen(true)
           }} 
@@ -460,8 +467,13 @@ export default function ExamRoomsMgmt() {
                           <h4 className="font-bold text-gray-800 text-base leading-snug truncate" title={room.exams?.title}>
                             {room.exams?.title || '—'}
                           </h4>
-                          <p className="text-xs text-gray-400 font-bold mt-1">
-                            Lớp học: <span className="text-gray-500 font-medium">{(room.classes as any)?.class_name || (room.classes as any)?.name || 'Tất cả'}</span>
+                          <p className="text-xs text-gray-400 font-bold mt-1 flex flex-wrap items-center gap-2">
+                            <span>Lớp học: <span className="text-gray-500 font-medium">{(room.classes as any)?.class_name || (room.classes as any)?.name || 'Tất cả'}</span></span>
+                            {room.settings?.varyNumbersOnRetry && (
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                🎲 Đổi số liệu khi thi lại
+                              </span>
+                            )}
                           </p>
                         </div>
                       </div>
@@ -662,6 +674,19 @@ export default function ExamRoomsMgmt() {
               <div>
                 <span className="text-gray-800 text-sm font-bold block">🔄 Cho phép thi lại nhiều lần</span>
                 <span className="text-gray-500 text-xs">(Học sinh có thể làm lại bài, điểm mới sẽ ghi đè điểm cũ)</span>
+              </div>
+            </label>
+
+            <label className="flex items-center gap-3 cursor-pointer pl-4 border-l-2 border-teal-200">
+              <input 
+                type="checkbox" 
+                checked={!!form.settings.varyNumbersOnRetry} 
+                onChange={e => setForm({...form, settings: {...form.settings, varyNumbersOnRetry: e.target.checked, allowRetry: e.target.checked ? true : form.settings.allowRetry}})} 
+                className="w-5 h-5 accent-indigo-600 rounded cursor-pointer" 
+              />
+              <div>
+                <span className="text-indigo-800 text-sm font-bold block">🎲 Tự động đổi số liệu mỗi lần thi lại</span>
+                <span className="text-gray-500 text-xs">(Giữ nguyên dạng bài &amp; nội dung câu hỏi nhưng đổi bộ số liệu mới cho mỗi lượt làm lại từ kho biến thể của đề)</span>
               </div>
             </label>
 

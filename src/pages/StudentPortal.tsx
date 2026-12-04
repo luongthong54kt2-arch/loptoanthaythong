@@ -24,7 +24,7 @@ import {
 import { supabase } from '@/lib/supabase'
 import toast from 'react-hot-toast'
 import { format } from 'date-fns'
-import { shuffleExamForStudent } from '@/services/mergeExamsService'
+import { prepareExamForAttempt } from '@/services/mergeExamsService'
 import { stripImagesFromExam } from '@/services/submissionService'
 
 const BANK_ID      = import.meta.env.VITE_BANK_ID      || 'VCB'
@@ -406,8 +406,12 @@ export default function StudentPortal() {
       const isPdf = !hasRealQuestions && (!!examData.data?.pdfUrl || !!examData.data?.pdfDriveUrl || !!examData.data?.pdfBase64);
 
       let nextExamData = examData.data
-      if (!isPdf && room.settings?.shuffle) {
-        nextExamData = shuffleExamForStudent(examData.data)
+      if (!isPdf && (room.settings?.shuffle || room.settings?.varyNumbersOnRetry)) {
+        nextExamData = prepareExamForAttempt(examData.data, {
+          shuffle: !!room.settings?.shuffle,
+          varyNumbersOnRetry: !!room.settings?.varyNumbersOnRetry,
+          attempt: currentAttempt + 1,
+        })
       }
 
       const { error: updateErr } = await supabase

@@ -436,8 +436,83 @@ export const shuffleExamForStudent = (examData: ExamData): ExamData => {
     number: i + 1
   }));
 
+  const answers: Record<string, any> = {};
+  for (const q of renumbered) {
+    if (q.correctAnswer != null && q.correctAnswer !== '') {
+      answers[String(q.number)] = q.correctAnswer;
+    }
+  }
+
   return {
     ...examData,
     questions: renumbered,
+    answers,
   };
+};
+
+export interface AttemptPrepareOptions {
+  shuffle?: boolean;
+  varyNumbersOnRetry?: boolean;
+  attempt?: number;
+}
+
+/**
+ * Chuẩn bị đề thi cho một lượt làm bài của học sinh:
+ * - Nếu bật `varyNumbersOnRetry` và câu hỏi có `variants`, chọn bộ số liệu ứng với lượt `attempt`
+ *   (lượt 1 dùng câu gốc, lượt 2 dùng variant[0], lượt 3 dùng variant[1], ... xoay vòng).
+ * - Nếu bật `shuffle`, xáo thứ tự câu hỏi trong từng phần và xáo phương án A/B/C/D.
+ */
+export const prepareExamForAttempt = (
+  examData: ExamData,
+  options: AttemptPrepareOptions = {}
+): ExamData => {
+  const attempt = Math.max(1, options.attempt || 1);
+  const varyNumbers = options.varyNumbersOnRetry === true;
+
+  const baseQuestions = (examData?.questions || []).map((q: any) => {
+    const variants = Array.isArray(q.variants) ? q.variants : [];
+    const { variants: _ignoredVariants, ...cleanQ } = q;
+
+    if (varyNumbers && variants.length > 0) {
+      const slot = (attempt - 1) % (1 + variants.length);
+      if (slot > 0) {
+        const chosen = variants[slot - 1];
+        const chosenCorrect = chosen.correctAnswer !== undefined ? chosen.correctAnswer : cleanQ.correctAnswer;
+        return {
+          ...cleanQ,
+          originalNumber: cleanQ.originalNumber || cleanQ.number,
+          variantIndex: slot - 1,
+          text: chosen.text || cleanQ.text,
+          options: chosen.options ? chosen.options.map((o: any) => ({ ...o })) : cleanQ.options,
+          tfStatements: chosen.tfStatements ? { ...chosen.tfStatements } : cleanQ.tfStatements,
+          correctAnswer: chosenCorrect,
+          solution: chosen.solution !== undefined ? chosen.solution : cleanQ.solution,
+          images: chosen.images !== undefined ? chosen.images : cleanQ.images,
+        };
+      }
+    }
+
+    return {
+      ...cleanQ,
+      originalNumber: cleanQ.originalNumber || cleanQ.number,
+    };
+  });
+
+  const answers: Record<string, any> = {};
+  for (const q of baseQuestions) {
+    if (q.correctAnswer != null && q.correctAnswer !== '') {
+      answers[String(q.number)] = q.correctAnswer;
+    }
+  }
+
+  const prepared: ExamData = {
+    ...examData,
+    questions: baseQuestions,
+    answers,
+  };
+
+  if (options.shuffle) {
+    return shuffleExamForStudent(prepared);
+  }
+  return prepared;
 };

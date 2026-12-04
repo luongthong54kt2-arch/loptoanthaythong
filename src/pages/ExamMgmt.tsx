@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { FileUp, FileText, Trash2, RefreshCw, Eye, Edit2, Save, X, Settings, Download, BookOpen, Sparkles, Folder, FolderOpen, Layers, Search, ChevronRight } from 'lucide-react'
+import { FileUp, FileText, Trash2, RefreshCw, Eye, Edit2, Save, X, Settings, Download, BookOpen, Sparkles, Shuffle, Folder, FolderOpen, Layers, Search, ChevronRight } from 'lucide-react'
 import { useExamStore } from '@/store/examStore'
 import { parseWordToExam } from '@/services/mathWordParserService'
 import { parseTexToExam } from '@/services/texParserService'
@@ -39,6 +39,7 @@ export default function ExamMgmt() {
   // State cho downloading file LaTeX
   const [downloadingId, setDownloadingId] = useState<string | null>(null)
   const [generatingSimilarId, setGeneratingSimilarId] = useState<string | null>(null)
+  const [generatingPoolId, setGeneratingPoolId] = useState<string | null>(null)
 
   // State cho phân loại Khối & 4 Thư mục (GK1, CK1, GK2, CK2)
   const [selectedGrade, setSelectedGrade] = useState<number | 'all' | 'others'>('all')
@@ -312,6 +313,72 @@ export default function ExamMgmt() {
       toast.error('Lỗi khi tạo đề tương tự: ' + err.message, { id: toastId })
     } finally {
       setGeneratingSimilarId(null)
+    }
+  }
+
+  const handleGenerateVariantPool = async (exam: any) => {
+    const existingCount = Number(exam.variantCount || 1)
+    if (!confirm(`Tạo kho 4 bộ số liệu đổi mới (tổng 5 phiên bản) cho đề "${exam.title}"?\nKhi mở phòng thi bật "Tự động đổi số liệu mỗi lần thi lại", học sinh làm lại sẽ tự động nhận bộ số liệu mới.${existingCount > 1 ? `\n(Đề hiện đang có ${existingCount} bộ số liệu)` : ''}`)) {
+      return
+    }
+    setGeneratingPoolId(exam.id)
+    const toastId = toast.loading('Đang tạo kho biến thể đổi số liệu...')
+    try {
+      const data = await getExamData(exam.id)
+      const origQuestions = data.questions || []
+      const cleanForAi = origQuestions.map((q: any) => {
+        const { variants: _v, images: _imgs, ...rest } = q
+        const stripB64 = (s: any) => typeof s === 'string'
+          ? s.replace(/<div[^>]*>\s*<img[^>]*data:image\/[^>]*>\s*<\/div>/gi, ' [HINH_MINH_HOA] ')
+             .replace(/data:image\/[^;]+;base64,[^"'\s)]+/g, '')
+          : s
+        return {
+          ...rest,
+          text: stripB64(q.text),
+          solution: stripB64(q.solution),
+          options: (q.options || []).map((o: any) => ({ ...o, text: stripB64(o.text) }))
+        }
+      })
+
+      const newVariantsByIdx: any[][] = origQuestions.map(() => [])
+      const totalRounds = 4
+      for (let r = 0; r < totalRounds; r++) {
+        toast.loading(`AI đang sinh bộ số liệu ${r + 1}/${totalRounds}...`, { id: toastId })
+        const generated = await generateSimilarQuestions(cleanForAi)
+        origQuestions.forEach((origQ: any, i: number) => {
+          const hasImg = (typeof origQ.text === 'string' && origQ.text.includes('data:image/')) || (origQ.images && origQ.images.length > 0)
+          const g = generated[i]
+          if (g && !hasImg) {
+            newVariantsByIdx[i].push({
+              text: g.text || origQ.text,
+              options: g.options || origQ.options,
+              correctAnswer: g.correctAnswer ?? origQ.correctAnswer,
+              solution: g.solution || origQ.solution,
+            })
+          }
+        })
+      }
+
+      const updatedQuestions = origQuestions.map((q: any, i: number) => ({
+        ...q,
+        variants: newVariantsByIdx[i].length > 0 ? newVariantsByIdx[i] : q.variants,
+      }))
+      const maxPool = updatedQuestions.reduce((acc: number, q: any) => Math.max(acc, 1 + (q.variants?.length || 0)), 1)
+      const updatedData = {
+        ...data,
+        questions: updatedQuestions,
+        variantCount: maxPool,
+      }
+
+      const { error } = await supabase.from('exams').update({ data: updatedData }).eq('id', exam.id)
+      if (error) throw error
+      toast.success(`Đã lưu kho ${maxPool} bộ số liệu đổi mới cho "${exam.title}"!`, { id: toastId })
+      await loadExams()
+    } catch (err: any) {
+      console.error(err)
+      toast.error('Lỗi khi tạo kho biến thể: ' + err.message, { id: toastId })
+    } finally {
+      setGeneratingPoolId(null)
     }
   }
 
@@ -634,8 +701,13 @@ export default function ExamMgmt() {
           <div className="flex items-center justify-between text-[11px] text-gray-400 mb-2">
             <span>{fmt(new Date(exam.created_at), 'dd/MM/yyyy HH:mm')}</span>
             
-            {/* Tag thư mục & Dropdown chuyển nhanh thư mục */}
-            <div className="flex items-center gap-1">
+            {/* Tag thư mục, số bộ biến thể & Dropdown chuyển nhanh thư mục */}
+            <div className="flex items-center gap-1.5">
+              {Number(exam.variantCount) > 1 && (
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200" title="Số bộ số liệu đổi mới khi học sinh thi lại">
+                  🎲 {exam.variantCount} bộ số
+                </span>
+              )}
               <select
                 value={folder}
                 onChange={(e) => handleMoveToFolder(exam, e.target.value as any)}
@@ -677,6 +749,14 @@ export default function ExamMgmt() {
             title="Tạo đề tương tự (AI)"
           >
             {generatingSimilarId === exam.id ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+          </button>
+          <button 
+            onClick={() => handleGenerateVariantPool(exam)}
+            disabled={generatingPoolId === exam.id}
+            className="p-1 text-indigo-600 hover:bg-indigo-50 rounded transition-colors"
+            title="Tạo kho biến thể đổi số liệu (AI)"
+          >
+            {generatingPoolId === exam.id ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Shuffle className="w-4 h-4" />}
           </button>
           <button 
             onClick={() => handleOpenConfig(exam.id, exam.title)}

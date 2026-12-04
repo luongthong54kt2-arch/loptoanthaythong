@@ -73,6 +73,7 @@ export function stripImagesFromExam(exam: any): any {
       id: q.id,
       number: q.number,
       originalNumber: q.originalNumber || q.number,
+      variantIndex: typeof q.variantIndex === 'number' ? q.variantIndex : undefined,
       part: q.part,
       type: q.type,
       text: cleanText,
@@ -98,7 +99,7 @@ export function stripImagesFromExam(exam: any): any {
 }
 
 /**
- * Tái tạo đầy đủ ảnh và nội dung cho đề thi đã xáo từ đề thi gốc
+ * Tái tạo đầy đủ ảnh và nội dung cho đề thi đã xáo/đổi số liệu từ đề thi gốc
  */
 export function rehydrateShuffledExam(shuffledExam: any, originalExamData: any): any {
   if (!shuffledExam || !originalExamData) return shuffledExam || originalExamData;
@@ -112,19 +113,28 @@ export function rehydrateShuffledExam(shuffledExam: any, originalExamData: any):
     );
 
     if (origQ) {
-      const finalCorrect = sq.correctAnswer || origQ.correctAnswer;
-      let rehydratedSol = origQ.solution || sq.solution;
+      const variantObj =
+        typeof sq.variantIndex === 'number' &&
+        Array.isArray(origQ.variants) &&
+        origQ.variants[sq.variantIndex]
+          ? origQ.variants[sq.variantIndex]
+          : null;
+      const contentSource = variantObj || origQ;
+      const { variants: _ignoredVariants, ...cleanOrig } = origQ;
+
+      const finalCorrect = sq.correctAnswer || contentSource.correctAnswer;
+      let rehydratedSol = contentSource.solution || sq.solution;
       if (sq.type === 'multiple_choice' && finalCorrect) {
         rehydratedSol = syncMCQSolutionLetter(rehydratedSol, finalCorrect);
       }
       return {
-        ...origQ,
+        ...cleanOrig,
         ...sq,
-        text: origQ.text || sq.text,
+        text: contentSource.text || sq.text,
         solution: rehydratedSol,
-        images: origQ.images && origQ.images.length > 0 ? origQ.images : sq.images,
+        images: contentSource.images && contentSource.images.length > 0 ? contentSource.images : sq.images,
         number: sq.number,
-        options: sq.options || origQ.options,
+        options: sq.options || contentSource.options,
         correctAnswer: finalCorrect
       };
     }

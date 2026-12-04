@@ -205,6 +205,15 @@ export interface QuestionOption {
   images?: ImageData[];
 }
 
+export interface QuestionVariant {
+  text: string;
+  options?: QuestionOption[];
+  correctAnswer?: string | null;
+  solution?: string;
+  images?: ImageData[];
+  tfStatements?: Record<string, string>;
+}
+
 export interface Question {
   id?: string;
   number: number | string;
@@ -215,6 +224,8 @@ export interface Question {
   correctAnswer?: string | null;
   solution?: string;
   images?: ImageData[];
+  variants?: QuestionVariant[];
+  variantIndex?: number;
   [key: string]: any;
 }
 
