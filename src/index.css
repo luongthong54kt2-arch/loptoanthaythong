@@ -56,3 +56,35 @@
   from { opacity: 0; transform: translateY(12px); }
   to   { opacity: 1; transform: translateY(0); }
 }
+
+/* Mobile-friendly: chong tran ngang, che chu cho cong thuc KaTeX, bang va anh tren dien thoai */
+.katex-display {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 4px 0;
+  -webkit-overflow-scrolling: touch;
+}
+
+.katex {
+  max-width: 100%;
+  white-space: normal;
+  word-break: break-word;
+}
+
+@media (max-width: 640px) {
+  .prose, .exam-question-content {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  .prose img, .exam-question-content img {
+    max-width: 100% !important;
+    height: auto !important;
+  }
+  .prose table, .exam-question-content table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}
