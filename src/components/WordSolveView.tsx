@@ -1,4 +1,4 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import {
   Calculator,
   Upload,
@@ -24,7 +24,7 @@ export default function WordSolveView() {
   const [knowledgeImages, setKnowledgeImages] = useState<File[]>([]);
 
   const [config, setConfig] = useState<SolveConfig>({
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.5-flash-lite',
     level: 'highschool',
     language: 'vi'
   });
@@ -97,7 +97,7 @@ export default function WordSolveView() {
               onChange={(e) => setConfig({ ...config, model: e.target.value })}
               className="rounded-xl border border-teal-100 bg-teal-50/40 px-3 py-2 text-sm font-semibold text-slate-700 outline-none focus:ring-2 focus:ring-teal-400"
             >
-              <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
+              <option value="gemini-3.5-flash-lite">Gemini 2.5 Flash</option>
               <option value="gemini-3-flash-preview">Gemini 3 Flash</option>
               <option value="gemini-3.1-flash-lite-preview">Gemini 3.1 Lite</option>
             </select>

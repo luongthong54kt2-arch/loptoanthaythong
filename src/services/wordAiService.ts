@@ -1,4 +1,4 @@
-import { callGeminiPublic } from './geminiService'; // Chỉnh lại đường dẫn nếu cần
+﻿import { callGeminiPublic } from './geminiService'; // Chỉnh lại đường dẫn nếu cần
 
 // Helper: Lấy base64 từ File
 export async function fileToBase64Obj(file: File): Promise<{ mime_type: string, data: string }> {
@@ -62,7 +62,7 @@ export async function generateSimilarWord(originalText: string, withAnswers: boo
 
   prompt += `\n\nDỮ LIỆU GỐC:\n${originalText}\n\nCông thức toán dùng $...$. BẮT ĐẦU SINH:`;
 
-  const rawResult = await callGeminiPublic(prompt, "gemini-2.5-flash");
+  const rawResult = await callGeminiPublic(prompt, "gemini-3.5-flash-lite");
   
   // Dọn dẹp các tag bao bọc
   let cleanResult = rawResult.replace(/===BEGIN_SIMILAR===/g, '').replace(/===END_SIMILAR===/g, '').replace(/---END_QUESTION---/g, '\n\n').trim();

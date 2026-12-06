@@ -1,4 +1,4 @@
-// @ts-nocheck
+﻿// @ts-nocheck
 import { GoogleGenAI } from "@google/genai";
 import { getAllTikzSnippets } from "../tikzSnippets";
 
@@ -122,7 +122,7 @@ async function callGemini(
     parts.push({ inlineData: { mimeType: inlineData.mime_type, data: inlineData.data } });
   }
 
-  const primaryModel = modelName || "gemini-2.5-flash";
+  const primaryModel = modelName || "gemini-3.5-flash-lite";
   const fallbackList = [primaryModel, "gemini-2.0-flash", "gemini-1.5-flash"];
 
   return callWithRetry(async (selectedModel) => {
@@ -194,7 +194,7 @@ export class GeminiService {
     return callWithRetry(async (selectedModel) => {
       try {
         const responseStream = await this.ai!.models.generateContentStream({
-          model: selectedModel || 'gemini-2.5-flash',
+          model: selectedModel || 'gemini-3.5-flash-lite',
           contents: prompt,
           config: {
             temperature: 0.1,
@@ -213,7 +213,7 @@ export class GeminiService {
         console.error("Gemini stream error:", error);
         throw error;
       }
-    }, 3, 1500, ['gemini-2.5-flash', 'gemini-2.0-flash']);
+    }, 3, 1500, ['gemini-3.5-flash-lite', 'gemini-2.0-flash']);
   }
 }
 
@@ -243,7 +243,7 @@ export async function convertImageToText(file: File): Promise<string> {
 export async function imageToExTest(file: File): Promise<string> {
   const base64 = await fileToBase64(file);
   const prompt = `Bạn là hệ thống OCR Toán học chuyên nghiệp. Chuyển ảnh thành LaTeX chuẩn ex_test.\n\nKHO MẪU TIKZ:\n${getAllTikzSnippets()}\n\nCHỈ trả về khối \\begin{ex}...\\end{ex}.`;
-  const result = await callGemini(prompt, "gemini-2.5-flash", { mime_type: file.type || "image/png", data: base64 });
+  const result = await callGemini(prompt, "gemini-3.5-flash-lite", { mime_type: file.type || "image/png", data: base64 });
   return normalizeExBlocks(keepOnlyExBlocks(result));
 }
 
@@ -277,12 +277,12 @@ Yêu cầu bắt buộc:
 ĐỀ THI GỐC (JSON):
 ${JSON.stringify(questions, null, 2)}`;
 
-  const modelsToTry = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
+  const modelsToTry = ["gemini-3.5-flash-lite", "gemini-2.0-flash", "gemini-1.5-flash"];
 
   return callWithRetry(async (selectedModel) => {
     try {
       const response = await ai.models.generateContent({
-        model: selectedModel || "gemini-2.5-flash",
+        model: selectedModel || "gemini-3.5-flash-lite",
         contents: [{ text: prompt }],
         config: {
           responseMimeType: "application/json"
