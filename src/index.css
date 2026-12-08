@@ -85,11 +85,11 @@ mjx-container {
     overflow-wrap: anywhere;
     word-break: break-word;
   }
-  .prose img, .exam-question-content img {
+  .prose img, .exam-question-content img, img {
     max-width: 100% !important;
     height: auto !important;
   }
-  .prose table, .exam-question-content table {
+  .prose table, .exam-question-content table, table {
     display: block;
     max-width: 100%;
     overflow-x: auto;
