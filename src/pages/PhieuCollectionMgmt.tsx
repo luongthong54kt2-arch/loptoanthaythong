@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react'
-import { supabase } from '@/lib/supabase'
+import { useDataStore } from '@/store/dataStore'
 import {
   PhieuCollection,
   PhieuSubmission,
@@ -33,16 +33,10 @@ import {
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
-interface ClassItem {
-  id: string
-  name: string
-}
-
 export default function PhieuCollectionMgmt() {
-  const [classes, setClasses] = useState<ClassItem[]>([])
+  const { classes, students: allStudents, enrollments, loadClasses, loadStudents, loadEnrollments } = useDataStore()
   const [collections, setCollections] = useState<PhieuCollection[]>([])
   const [selectedId, setSelectedId] = useState<string>('')
-  const [students, setStudents] = useState<SimpleStudent[]>([])
   const [submissions, setSubmissions] = useState<PhieuSubmission[]>([])
   const [loading, setLoading] = useState(true)
   const [filterTab, setFilterTab] = useState<'all' | 'submitted' | 'missing'>('all')
@@ -68,15 +62,8 @@ export default function PhieuCollectionMgmt() {
   async function loadInitial() {
     setLoading(true)
     try {
-      const [clsRes, cols] = await Promise.all([
-        supabase.from('classes').select('id, name').order('name'),
-        getCollections(),
-      ])
-      const clsList = (clsRes.data || []) as ClassItem[]
-      setClasses(clsList)
-      if (clsList.length > 0 && !newClassId) {
-        setNewClassId(clsList[0].id)
-      }
+      await Promise.all([loadClasses(), loadStudents(), loadEnrollments()])
+      const cols = await getCollections()
       setCollections(cols)
       if (cols.length > 0) {
         setSelectedId(cols[0].id)
@@ -88,6 +75,12 @@ export default function PhieuCollectionMgmt() {
     }
   }
 
+  useEffect(() => {
+    if (classes.length > 0 && !newClassId) {
+      setNewClassId(classes[0].id)
+    }
+  }, [classes, newClassId])
+
   const selectedCollection = useMemo(
     () => collections.find((c) => c.id === selectedId) || null,
     [collections, selectedId]
@@ -95,28 +88,35 @@ export default function PhieuCollectionMgmt() {
 
   useEffect(() => {
     if (!selectedCollection) {
-      setStudents([])
       setSubmissions([])
       return
     }
     void loadCollectionDetails(selectedCollection)
   }, [selectedCollection?.id])
 
+  const students = useMemo(() => {
+    if (!selectedCollection) return []
+    const enrolledIds = new Set(
+      enrollments
+        .filter((e: any) => e.class_id === selectedCollection.class_id)
+        .map((e: any) => e.student_id)
+    )
+    const list = (allStudents as SimpleStudent[]).filter(
+      (s) => enrolledIds.has(s.id) || s.class_id === selectedCollection.class_id
+    )
+    return [...list].sort((a, b) => {
+      const na = (a.full_name || a.name || '').trim()
+      const nb = (b.full_name || b.name || '').trim()
+      return na.localeCompare(nb, 'vi')
+    })
+  }, [selectedCollection, allStudents, enrollments])
+
   async function loadCollectionDetails(col: PhieuCollection) {
     try {
-      const [stuRes, subs] = await Promise.all([
-        supabase.from('students').select('*').eq('class_id', col.class_id),
-        getSubmissionsByCollection(col.id),
-      ])
-      const list = ((stuRes.data || []) as SimpleStudent[]).sort((a, b) => {
-        const na = (a.full_name || a.name || '').trim()
-        const nb = (b.full_name || b.name || '').trim()
-        return na.localeCompare(nb, 'vi')
-      })
-      setStudents(list)
+      const subs = await getSubmissionsByCollection(col.id)
       setSubmissions(subs)
     } catch (err: any) {
-      toast.error(err?.message || 'Lỗi tải danh sách lớp')
+      toast.error(err?.message || 'Lỗi tải danh sách bài nộp')
     }
   }
 

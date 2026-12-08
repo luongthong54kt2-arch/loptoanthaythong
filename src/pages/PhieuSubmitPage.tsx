@@ -68,16 +68,20 @@ export default function PhieuSubmitPage() {
         return
       }
 
-      const [stuRes, subs] = await Promise.all([
-        supabase.from('students').select('*').eq('class_id', col.class_id),
+      const [enrollRes, stuRes, subs] = await Promise.all([
+        supabase.from('enrollments').select('student_id').eq('class_id', col.class_id),
+        supabase.from('students').select('*'),
         getSubmissionsByCollection(col.id),
       ])
 
-      const list = ((stuRes.data || []) as SimpleStudent[]).sort((a, b) => {
-        const na = (a.full_name || a.name || '').trim()
-        const nb = (b.full_name || b.name || '').trim()
-        return na.localeCompare(nb, 'vi')
-      })
+      const enrolledIds = new Set((enrollRes.data || []).map((e: any) => e.student_id))
+      const list = ((stuRes.data || []) as SimpleStudent[])
+        .filter((s) => enrolledIds.has(s.id) || s.class_id === col.class_id)
+        .sort((a, b) => {
+          const na = (a.full_name || a.name || '').trim()
+          const nb = (b.full_name || b.name || '').trim()
+          return na.localeCompare(nb, 'vi')
+        })
       setStudents(list)
       setSubmissions(subs)
     } catch (err: any) {
