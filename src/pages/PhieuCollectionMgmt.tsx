@@ -53,6 +53,7 @@ export default function PhieuCollectionMgmt() {
   const [newTitle, setNewTitle] = useState('')
   const [newDesc, setNewDesc] = useState('')
   const [creating, setCreating] = useState(false)
+  const [creatingAll, setCreatingAll] = useState(false)
 
   // Xem PDF trực tiếp
   const [previewSub, setPreviewSub] = useState<PhieuSubmission | null>(null)
@@ -151,6 +152,37 @@ export default function PhieuCollectionMgmt() {
     const url = `${window.location.origin}/thi?nop=${shortCode}`
     navigator.clipboard.writeText(url)
     toast.success(`Đã copy link: ${url}`)
+  }
+
+  async function handleCreateAllClasses() {
+    const existingClassIds = new Set(collections.filter((c) => c.is_active).map((c) => c.class_id))
+    const missingClasses = classes.filter((c) => !existingClassIds.has(c.id))
+    if (missingClasses.length === 0) {
+      toast('Tất cả các lớp đều đã có link thu phiếu đang mở!')
+      return
+    }
+    setCreatingAll(true)
+    try {
+      const createdList: PhieuCollection[] = []
+      for (const cls of missingClasses) {
+        const created = await createCollection({
+          title: `Thu phiếu ảnh & PDF - ${cls.name}`,
+          class_id: cls.id,
+          class_name: cls.name,
+          description: 'Phụ huynh / Học sinh chụp ảnh bài làm hoặc tải file PDF lên tại đây.',
+        })
+        createdList.push(created)
+      }
+      setCollections((prev) => [...createdList, ...prev])
+      if (!selectedId && createdList.length > 0) {
+        setSelectedId(createdList[0].id)
+      }
+      toast.success(`Đã tạo link thu riêng cho ${createdList.length} lớp!`)
+    } catch (err: any) {
+      toast.error(err?.message || 'Lỗi khi tạo link hàng loạt')
+    } finally {
+      setCreatingAll(false)
+    }
   }
 
   async function handleDownloadZip() {
@@ -269,13 +301,23 @@ export default function PhieuCollectionMgmt() {
             Tạo link ngắn ?nop=... cho học sinh chụp ảnh/tải PDF, theo dõi và tải tất cả về 1 file .ZIP
           </p>
         </div>
-        <button
-          onClick={() => setShowCreate(true)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm shadow-sm transition"
-        >
-          <Plus className="w-4 h-4" />
-          Tạo đợt thu phiếu mới
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={handleCreateAllClasses}
+            disabled={creatingAll || classes.length === 0}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white font-semibold text-sm shadow-sm transition"
+          >
+            {creatingAll ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
+            Tạo link cho tất cả lớp
+          </button>
+          <button
+            onClick={() => setShowCreate(true)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm shadow-sm transition"
+          >
+            <Plus className="w-4 h-4" />
+            Tạo đợt thu phiếu mới
+          </button>
+        </div>
       </div>
 
       {/* Modal tạo mới */}
