@@ -43,6 +43,7 @@ export default function Layout() {
         { path: '/exam-rooms',        icon: MonitorPlay, Video, Radio,   label: 'Phòng thi' },
         { path: '/live-classroom',  icon: Video,         label: 'Phòng học Trực tuyến' },
         { path: '/phieu-grader',      icon: Zap,           label: 'Chấm Phiếu AI' },
+        { path: '/phieu-collection',  icon: Zap,           label: 'Thu Phiếu PDF & Ảnh' },
       ],
     },
     {

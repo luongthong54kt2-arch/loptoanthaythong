@@ -32,6 +32,8 @@ import StudentCourseViewer from '@/pages/StudentCourseViewer'
 
 // Pages Chấm thi AI
 import PhieuGrader from '@/pages/PhieuGrader'
+import PhieuCollectionMgmt from '@/pages/PhieuCollectionMgmt'
+import PhieuSubmitPage from '@/pages/PhieuSubmitPage'
 
 // Pages Công cụ bổ trợ
 import OcrToolPage from '@/pages/OcrToolPage'
@@ -86,7 +88,9 @@ export default function App() {
     <Routes>
       {/* 1. CỔNG CÔNG KHAI DÀNH CHO HỌC SINH VÀ ĐĂNG NHẬP */}
       <Route path="/login"    element={<Login />} />
-      <Route path="/thi"      element={<StudentPortal />} />
+      <Route path="/thi"      element={window.location.search.includes('nop=') ? <PhieuSubmitPage /> : <StudentPortal />} />
+      <Route path="/nop"      element={<PhieuSubmitPage />} />
+      <Route path="/nop/:code" element={<PhieuSubmitPage />} />
       <Route path="/live"     element={<LiveClassroomPage />} />
       <Route path="/phong-hoc-chung" element={<LiveClassroomPage />} />
       <Route path="/progress" element={<StudentProgressPage />} />
@@ -115,6 +119,7 @@ export default function App() {
         <Route path="live-classroom"       element={<LiveClassroomPage />} />
         <Route path="exam-results/:roomId" element={<ExamResultsPage />} />
         <Route path="phieu-grader"         element={<PhieuGrader />} />
+        <Route path="phieu-collection"     element={<PhieuCollectionMgmt />} />
 
         {/* --- Nhóm Công cụ chuyên dụng --- */}
         <Route path="ocr"            element={<OcrToolPage />} />
