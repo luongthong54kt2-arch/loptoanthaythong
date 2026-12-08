@@ -147,7 +147,7 @@ export default function ExamRoomPage() {
       }
 
       await ensureSignedIn();
-      const { error: retryErr } = await supabase.from('exam_submissions').update({
+      const payload = {
         status: 'in_progress',
         answers: {},
         score: null,
@@ -160,11 +160,19 @@ export default function ExamRoomPage() {
         tab_switches: 0,
         tab_switch_warnings: [],
         duration: 0
-      }).eq('id', submissionId);
+      };
+      let { error: retryErr } = await supabase.from('exam_submissions').update(payload).eq('id', submissionId);
+      if (retryErr) {
+        // Thử làm mới phiên đăng nhập ẩn danh rồi cập nhật lại
+        await supabase.auth.signInAnonymously();
+        const res2 = await supabase.from('exam_submissions').update(payload).eq('id', submissionId);
+        retryErr = res2.error;
+      }
       if (retryErr) throw retryErr;
       window.location.reload(); 
-    } catch (e) {
-      toast.error('Lỗi khi làm mới bài thi');
+    } catch (e: any) {
+      console.error('Retry error:', e);
+      toast.error(`Lỗi khi làm mới bài thi: ${e?.message || 'Vui lòng báo thầy xóa lượt cũ'}`);
     }
   };
 
