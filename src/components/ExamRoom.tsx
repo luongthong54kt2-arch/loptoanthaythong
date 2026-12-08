@@ -553,9 +553,9 @@ const QuestionCard: React.FC<any> = ({ question, displayNum, userAnswer, onChang
         </div>
       </div>
 
-      <div className="px-5 py-4">
+      <div className="px-3 sm:px-5 py-4 min-w-0">
         {/* Nội dung câu hỏi */}
-        <MathText html={question.text || ''} className="text-gray-800 leading-relaxed text-[15px] mb-3" block />
+        <MathText html={question.text || ''} className="text-gray-800 leading-relaxed text-[15px] mb-3 min-w-0 overflow-x-auto" block />
         
         {imageUrls.map((url: string, idx: number) => (
           <img key={idx} src={url} alt={`Hình ${idx + 1}`} className="max-w-full h-auto mt-3 mb-4 rounded-lg border border-gray-200 mx-auto max-h-[300px]" />
@@ -570,8 +570,8 @@ const QuestionCard: React.FC<any> = ({ question, displayNum, userAnswer, onChang
                 return (
                   <label key={opt.letter} className={`flex items-center gap-3 px-4 py-3 rounded-xl border-2 cursor-pointer ${selected ? 'border-amber-400 bg-amber-50' : 'border-gray-200 bg-gray-50'}`}>
                     <input type="radio" value={opt.letter} checked={selected} onChange={(e) => onChange(e.target.value)} className="hidden" />
-                    <span className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm text-white ${selected ? 'bg-amber-400' : 'bg-teal-500'}`}>{displayLetter}</span>
-                    <MathText html={opt.text || ''} className="flex-1 text-gray-700 text-sm" />
+                    <span className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm text-white shrink-0 ${selected ? 'bg-amber-400' : 'bg-teal-500'}`}>{displayLetter}</span>
+                    <MathText html={opt.text || ''} className="flex-1 min-w-0 overflow-x-auto text-gray-700 text-sm" />
                   </label>
                 );
               })}
