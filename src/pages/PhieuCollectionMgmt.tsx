@@ -126,13 +126,14 @@ export default function PhieuCollectionMgmt() {
       toast.error('Vui lòng chọn lớp và nhập tên đợt thu phiếu')
       return
     }
-    const cls = classes.find((c) => c.id === newClassId)
+    const cls: any = classes.find((c: any) => c.id === newClassId)
+    const clsName = cls?.name || cls?.class_name || cls?.title || 'Lớp'
     setCreating(true)
     try {
       const created = await createCollection({
         title: newTitle.trim(),
         class_id: newClassId,
-        class_name: cls?.name || 'Lớp',
+        class_name: clsName,
         description: newDesc.trim(),
       })
       setCollections((prev) => [created, ...prev])
@@ -164,11 +165,12 @@ export default function PhieuCollectionMgmt() {
     setCreatingAll(true)
     try {
       const createdList: PhieuCollection[] = []
-      for (const cls of missingClasses) {
+      for (const cls of missingClasses as any[]) {
+        const clsName = cls?.name || cls?.class_name || cls?.title || 'Lớp'
         const created = await createCollection({
-          title: `Thu phiếu ảnh & PDF - ${cls.name}`,
+          title: `Thu phiếu ảnh & PDF - ${clsName}`,
           class_id: cls.id,
-          class_name: cls.name,
+          class_name: clsName,
           description: 'Phụ huynh / Học sinh chụp ảnh bài làm hoặc tải file PDF lên tại đây.',
         })
         createdList.push(created)
@@ -340,8 +342,8 @@ export default function PhieuCollectionMgmt() {
                 onChange={(e) => setNewClassId(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
               >
-                {classes.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
+                {classes.map((c: any) => (
+                  <option key={c.id} value={c.id}>{c.name || c.class_name || c.title || c.id}</option>
                 ))}
               </select>
             </div>
