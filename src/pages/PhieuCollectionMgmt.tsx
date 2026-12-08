@@ -30,11 +30,12 @@ import {
   Loader2,
   X,
   Eraser,
+  UserMinus,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 export default function PhieuCollectionMgmt() {
-  const { classes, students: allStudents, enrollments, loadClasses, loadStudents, loadEnrollments } = useDataStore()
+  const { classes, students: allStudents, enrollments, loadClasses, loadStudents, loadEnrollments, unenroll } = useDataStore()
   const [collections, setCollections] = useState<PhieuCollection[]>([])
   const [selectedId, setSelectedId] = useState<string>('')
   const [submissions, setSubmissions] = useState<PhieuSubmission[]>([])
@@ -232,6 +233,19 @@ export default function PhieuCollectionMgmt() {
       toast.success('Đã xóa file bài nộp')
     } catch (err: any) {
       toast.error(err?.message || 'Lỗi xóa file')
+    }
+  }
+
+  async function handleRemoveStudentFromClass(st: SimpleStudent) {
+    if (!selectedCollection) return
+    const name = st.full_name || st.name || 'học sinh này'
+    if (!confirm(`Xóa "${name}" khỏi danh sách lớp ${selectedCollection.class_name}?`)) return
+    try {
+      await unenroll(selectedCollection.class_id, st.id)
+      await loadEnrollments()
+      toast.success(`Đã xóa "${name}" khỏi lớp`)
+    } catch (err: any) {
+      toast.error(err?.message || 'Lỗi khi xóa học sinh khỏi lớp')
     }
   }
 
@@ -587,34 +601,43 @@ export default function PhieuCollectionMgmt() {
                             {submission ? formatBytes(submission.file_size) : '—'}
                           </td>
                           <td className="px-3 py-2.5 text-right">
-                            {submission && (
-                              <div className="inline-flex items-center gap-1.5">
-                                <button
-                                  onClick={() => setPreviewSub(submission)}
-                                  title="Xem trực tiếp"
-                                  className="p-1.5 rounded-lg text-teal-600 hover:bg-teal-50"
-                                >
-                                  <Eye className="w-4 h-4" />
-                                </button>
-                                <a
-                                  href={submission.file_url}
-                                  download={submission.file_name}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  title="Tải PDF"
-                                  className="p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50"
-                                >
-                                  <Download className="w-4 h-4" />
-                                </a>
-                                <button
-                                  onClick={() => handleDeleteSingle(submission)}
-                                  title="Xóa file"
-                                  className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              </div>
-                            )}
+                            <div className="inline-flex items-center gap-1.5">
+                              {submission && (
+                                <>
+                                  <button
+                                    onClick={() => setPreviewSub(submission)}
+                                    title="Xem trực tiếp"
+                                    className="p-1.5 rounded-lg text-teal-600 hover:bg-teal-50"
+                                  >
+                                    <Eye className="w-4 h-4" />
+                                  </button>
+                                  <a
+                                    href={submission.file_url}
+                                    download={submission.file_name}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    title="Tải PDF"
+                                    className="p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50"
+                                  >
+                                    <Download className="w-4 h-4" />
+                                  </a>
+                                  <button
+                                    onClick={() => handleDeleteSingle(submission)}
+                                    title="Xóa file bài nộp"
+                                    className="p-1.5 rounded-lg text-amber-600 hover:bg-amber-50"
+                                  >
+                                    <Eraser className="w-4 h-4" />
+                                  </button>
+                                </>
+                              )}
+                              <button
+                                onClick={() => handleRemoveStudentFromClass(student)}
+                                title="Xóa học sinh khỏi lớp"
+                                className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"
+                              >
+                                <UserMinus className="w-4 h-4" />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       )
