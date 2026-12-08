@@ -616,11 +616,11 @@ const TrueFalseGrid: React.FC<any> = ({ options, userAnswer, onChange }) => {
           return (
             <div key={opt.letter} className="grid grid-cols-[1fr_70px_70px] sm:grid-cols-[1fr_90px_90px] bg-white divide-x-2 divide-teal-100 hover:bg-teal-50/30 transition-colors">
               
-              <div className="px-4 py-4 flex gap-3 items-start">
+              <div className="px-4 py-4 flex gap-3 items-start min-w-0">
                 <span className="w-7 h-7 rounded-full bg-teal-50 text-teal-700 flex items-center justify-center text-[13px] font-black shrink-0 shadow-sm border border-teal-100">
                   {displayLetter}
                 </span>
-                <MathText html={opt.text || ''} className="flex-1 text-[15px] pt-0.5 text-gray-800" />
+                <MathText html={opt.text || ''} className="flex-1 min-w-0 overflow-x-auto text-[15px] pt-0.5 text-gray-800" />
               </div>
 
               {/* NÚT ĐÚNG: Nút nhỏ, tinh tế */}
