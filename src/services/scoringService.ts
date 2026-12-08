@@ -192,8 +192,8 @@ function parseDecimalToRational(str: string): { num: bigint; den: bigint } | nul
   return { num, den };
 }
 
-function parseRational(raw: string): { num: bigint; den: bigint } | null {
-  let s = (raw || '').trim().replace(/\s+/g, '');
+function parseRational(raw: unknown): { num: bigint; den: bigint } | null {
+  let s = String(raw ?? '').trim().replace(/\s+/g, '');
   if (!s) return null;
   s = s.replace(/^\$+|\$+$/g, '').replace(/^\\\(|\\\)$/g, '');
   s = s.replace(/\{,\}/g, '.').replace(/,/g, '.');
@@ -230,8 +230,8 @@ function parseRational(raw: string): { num: bigint; den: bigint } | null {
   return null;
 }
 
-export function normalizeAnswer(answer: string): string {
-  const trimmed = (answer || '').trim();
+export function normalizeAnswer(answer: unknown): string {
+  const trimmed = String(answer ?? '').trim();
   if (!trimmed) return '';
   const rat = parseRational(trimmed);
   if (rat) {
