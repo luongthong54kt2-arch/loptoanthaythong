@@ -503,22 +503,24 @@ export default function ExamRoomsMgmt() {
                         </div>
 
                         {/* Middle: Release Date & Stats */}
-                        <div className="flex-col items-start shrink-0 min-w-[140px] gap-0.5 pl-4 border-l border-slate-200 hidden md:flex">
-                          <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider flex items-center gap-1">
-                            <Calendar className="w-3 h-3 text-teal-500" /> Ngày ra đề
-                          </span>
-                          {releaseInfo ? (
-                            <div className="flex flex-col leading-tight">
-                              <span className="text-xs font-extrabold text-teal-700">
-                                {releaseInfo.weekday}, {releaseInfo.date}
-                              </span>
-                              <span className="text-[11px] font-semibold text-gray-400">
-                                Lúc {releaseInfo.time}
-                              </span>
-                            </div>
-                          ) : (
-                            <span className="text-xs text-gray-400 font-semibold">—</span>
-                          )}
+                        <div className="hidden md:flex shrink-0 pl-4 border-l border-slate-200">
+                          <div className="flex flex-col items-start min-w-[140px] gap-0.5 bg-blue-50/80 border border-blue-200/70 rounded-xl px-3 py-1.5">
+                            <span className="text-[10px] text-blue-600 font-bold uppercase tracking-wider flex items-center gap-1">
+                              <Calendar className="w-3 h-3 text-blue-600" /> Ngày ra đề
+                            </span>
+                            {releaseInfo ? (
+                              <div className="flex flex-col leading-tight">
+                                <span className="text-xs font-extrabold text-blue-700">
+                                  {releaseInfo.weekday}, {releaseInfo.date}
+                                </span>
+                                <span className="text-[11px] font-semibold text-blue-500">
+                                  Lúc {releaseInfo.time}
+                                </span>
+                              </div>
+                            ) : (
+                              <span className="text-xs text-blue-400 font-semibold">—</span>
+                            )}
+                          </div>
                         </div>
 
                         <div className="flex-col items-start shrink-0 min-w-[100px] gap-0.5 pl-4 border-l border-slate-200 hidden md:flex">
@@ -539,8 +541,8 @@ export default function ExamRoomsMgmt() {
                           {/* Mobile view of release date & stats */}
                           <div className="flex flex-wrap items-center gap-1.5 md:hidden">
                             {releaseInfo && (
-                              <span className="text-[11px] font-bold text-teal-700 bg-teal-50 border border-teal-200/70 px-2 py-1 rounded-xl flex items-center gap-1">
-                                <Calendar className="w-3 h-3" />
+                              <span className="text-[11px] font-bold text-blue-700 bg-blue-50 border border-blue-200/70 px-2 py-1 rounded-xl flex items-center gap-1">
+                                <Calendar className="w-3 h-3 text-blue-600" />
                                 {releaseInfo.weekday}, {releaseInfo.date} ({releaseInfo.time})
                               </span>
                             )}
