@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase';
 import { calculateScore } from './scoringService';
 import { gradeEssayWithGemini } from './essayGradingService';
 import { Exam, StudentInfo } from '../types';
-import { syncMCQSolutionLetter } from './mergeExamsService';
+import { syncMCQSolutionLetter, normalizeQuestionOptions } from './mergeExamsService';
 
 export const ensureSignedIn = async () => {
   const { data: { session } } = await supabase.auth.getSession();
@@ -62,7 +62,11 @@ export function stripImagesFromExam(exam: any): any {
       ? q.solution.replace(/data:image\/[^;]+;base64,[^"'\s)]+/g, '')
       : q.solution;
 
-    const cleanOptions = (q.options || []).map((opt: any) => ({
+    const rawOptions = q.type === 'short_answer' || q.type === 'writing'
+      ? []
+      : normalizeQuestionOptions(q.options || [], q.type, q.correctAnswer).options;
+
+    const cleanOptions = rawOptions.map((opt: any) => ({
       ...opt,
       text: typeof opt.text === 'string'
         ? opt.text.replace(/data:image\/[^;]+;base64,[^"'\s)]+/g, '')
@@ -122,10 +126,15 @@ export function rehydrateShuffledExam(shuffledExam: any, originalExamData: any):
       const contentSource = variantObj || origQ;
       const { variants: _ignoredVariants, ...cleanOrig } = origQ;
 
-      const finalCorrect = sq.correctAnswer || contentSource.correctAnswer;
+      const finalCorrect = sq.correctAnswer ?? contentSource.correctAnswer;
+      const rawOpts = sq.options || contentSource.options;
+      const norm = normalizeQuestionOptions(rawOpts, sq.type || origQ.type, finalCorrect);
       let rehydratedSol = contentSource.solution || sq.solution;
-      if (sq.type === 'multiple_choice' && finalCorrect) {
-        rehydratedSol = syncMCQSolutionLetter(rehydratedSol, finalCorrect);
+      if (typeof rehydratedSol === 'string') {
+        rehydratedSol = rehydratedSol.replace(/\[\[IMAGE_\d+\]\]/g, 'biểu đồ ở đề bài');
+      }
+      if (sq.type === 'multiple_choice' && norm.correctAnswer) {
+        rehydratedSol = syncMCQSolutionLetter(rehydratedSol, norm.correctAnswer);
       }
       return {
         ...cleanOrig,
@@ -134,8 +143,10 @@ export function rehydrateShuffledExam(shuffledExam: any, originalExamData: any):
         solution: rehydratedSol,
         images: contentSource.images && contentSource.images.length > 0 ? contentSource.images : sq.images,
         number: sq.number,
-        options: sq.options || contentSource.options,
-        correctAnswer: finalCorrect
+        options: norm.options.length > 0 || (sq.type || origQ.type) === 'short_answer' || (sq.type || origQ.type) === 'writing'
+          ? norm.options
+          : contentSource.options,
+        correctAnswer: norm.correctAnswer || finalCorrect
       };
     }
     return sq;

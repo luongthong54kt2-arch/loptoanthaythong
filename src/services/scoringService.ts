@@ -324,8 +324,8 @@ export function calculateScore(
       mcCount++;
       mcPoints += pointsPerQuestion;
 
-      if (userAnswer && correctAnswer) {
-        if (userAnswer.toUpperCase() === correctAnswer.toUpperCase()) {
+      if (userAnswer != null && userAnswer !== '' && correctAnswer != null && correctAnswer !== '') {
+        if (String(userAnswer).trim().toUpperCase() === String(correctAnswer).trim().toUpperCase()) {
           breakdown.multipleChoice.correct++;
           breakdown.multipleChoice.points += pointsPerQuestion;
         }
@@ -338,14 +338,14 @@ export function calculateScore(
       tfCount++;
       tfPoints += pointsPerQuestion;
 
-      if (correctAnswer) {
+      if (correctAnswer != null && correctAnswer !== '') {
         const correctTrueSet = new Set(
-          correctAnswer.toLowerCase().split(',').map((s) => s.trim()).filter(Boolean)
+          String(correctAnswer).toLowerCase().split(',').map((s) => s.trim()).filter(Boolean)
         );
 
         const allLetters =
           q.options && q.options.length > 0
-            ? q.options.map((opt: { letter: string }) => opt.letter.toLowerCase())
+            ? q.options.map((opt: any, idx: number) => String(opt?.letter ?? String.fromCharCode(97 + idx)).toLowerCase())
             : ['a', 'b', 'c', 'd'];
 
         const tfMap = parseTFAnswerStrict(userAnswer, allLetters);

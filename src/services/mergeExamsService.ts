@@ -28,26 +28,108 @@ export function syncMCQSolutionLetter(solution: unknown, newLetter?: string): an
     );
 }
 
+// ─── Chuẩn hóa options & correctAnswer tránh crash khi dữ liệu variant không đồng nhất ────
+function recoverSpreadString(obj: Record<string, any>): string | null {
+  if (obj.text !== undefined || obj.letter !== undefined) return null;
+  const numKeys = Object.keys(obj).filter((k) => /^\d+$/.test(k));
+  if (numKeys.length === 0) return null;
+  return numKeys.sort((a, b) => Number(a) - Number(b)).map((k) => String(obj[k])).join('');
+}
+
+export function normalizeQuestionOptions(
+  rawOptions: any,
+  qType?: string,
+  rawCorrectAnswer?: any
+): { options: QuestionOption[]; correctAnswer: string } {
+  const caRaw = rawCorrectAnswer != null ? String(rawCorrectAnswer).trim() : '';
+
+  if (qType === 'short_answer' || qType === 'writing') {
+    return { options: [], correctAnswer: caRaw };
+  }
+
+  if (!Array.isArray(rawOptions) || rawOptions.length === 0) {
+    return { options: [], correctAnswer: caRaw };
+  }
+
+  const isTF = qType === 'true_false';
+  const defaultLetters = isTF ? ['a', 'b', 'c', 'd', 'e', 'f'] : ['A', 'B', 'C', 'D', 'E', 'F'];
+
+  const options: QuestionOption[] = rawOptions
+    .map((o: any, i: number) => {
+      const fallbackLetter = defaultLetters[i] ?? String.fromCharCode((isTF ? 97 : 65) + i);
+      if (typeof o === 'string') {
+        return { letter: fallbackLetter, text: o, isCorrect: false };
+      }
+      if (o && typeof o === 'object') {
+        const recovered = recoverSpreadString(o);
+        if (recovered !== null) {
+          return { letter: fallbackLetter, text: recovered, isCorrect: false };
+        }
+        const rawLetter = o.letter != null && String(o.letter).trim() !== '' ? String(o.letter).trim() : fallbackLetter;
+        return {
+          ...o,
+          letter: isTF ? rawLetter.toLowerCase() : rawLetter.toUpperCase(),
+          text: o.text != null ? String(o.text) : '',
+          isCorrect: !!o.isCorrect,
+        };
+      }
+      return null;
+    })
+    .filter(Boolean) as QuestionOption[];
+
+  if (isTF) {
+    return { options, correctAnswer: caRaw };
+  }
+
+  // Multiple choice: đồng bộ correctAnswer về chữ cái A/B/C/D nếu bị lưu dưới dạng nội dung text
+  let resolvedCA = caRaw.toUpperCase();
+  const hasLetterMatch = options.some((o) => o.letter.toUpperCase() === resolvedCA);
+  if (!hasLetterMatch && caRaw) {
+    const stripLatex = (s: string) => s.replace(/\$|\\text\{|\}/g, '').replace(/\s+/g, ' ').trim();
+    const matchedByText = options.find(
+      (o) => o.text.trim() === caRaw || stripLatex(o.text) === stripLatex(caRaw)
+    );
+    if (matchedByText) {
+      resolvedCA = matchedByText.letter.toUpperCase();
+    } else {
+      const matchedByFlag = options.find((o) => o.isCorrect);
+      if (matchedByFlag) resolvedCA = matchedByFlag.letter.toUpperCase();
+    }
+  } else if (!resolvedCA) {
+    const matchedByFlag = options.find((o) => o.isCorrect);
+    if (matchedByFlag) resolvedCA = matchedByFlag.letter.toUpperCase();
+  }
+
+  const syncedOptions = options.map((o) => ({
+    ...o,
+    isCorrect: resolvedCA ? o.letter.toUpperCase() === resolvedCA : !!o.isCorrect,
+  }));
+
+  return { options: syncedOptions, correctAnswer: resolvedCA || caRaw };
+}
+
 // ─── Xáo trộn phương án trắc nghiệm (A/B/C/D), cập nhật correctAnswer ────
 function shuffleMCOptions(question: Question): Question {
   if (!question.options || question.options.length === 0) return question;
 
   const LETTERS = ['A', 'B', 'C', 'D'];
-  const correctUpper = (question.correctAnswer ?? '').toUpperCase();
+  const normalized = normalizeQuestionOptions(question.options, 'multiple_choice', question.correctAnswer);
+  const safeOptions = normalized.options;
+  const correctUpper = String(normalized.correctAnswer ?? '').trim().toUpperCase();
 
   // Lưu text của đáp án đúng trước khi xáo
-  const correctText = question.options.find(
-    (o) => o.letter.toUpperCase() === correctUpper
+  const correctText = safeOptions.find(
+    (o) => String(o?.letter ?? '').trim().toUpperCase() === correctUpper
   )?.text;
 
-  const shuffledOpts: QuestionOption[] = shuffle(question.options).map((opt, i) => ({
+  const shuffledOpts: QuestionOption[] = shuffle(safeOptions).map((opt, i) => ({
     ...opt,
-    letter: LETTERS[i] ?? opt.letter,
+    letter: LETTERS[i] ?? String(opt?.letter ?? String.fromCharCode(65 + i)),
     isCorrect: false, // sẽ cập nhật bên dưới
   }));
 
   // Tìm vị trí mới của đáp án đúng
-  let newCorrectAnswer = question.correctAnswer;
+  let newCorrectAnswer = normalized.correctAnswer || question.correctAnswer;
   if (correctText !== undefined) {
     const newIdx = shuffledOpts.findIndex((o) => o.text === correctText);
     if (newIdx >= 0) {
@@ -69,7 +151,7 @@ function shuffleTFStatements(question: Question): Question {
 
   const stmts = question.tfStatements;
   const correctLetters = new Set(
-    (question.correctAnswer ?? '')
+    String(question.correctAnswer ?? '')
       .toLowerCase()
       .split(',')
       .map((s) => s.trim())
@@ -477,24 +559,40 @@ export const prepareExamForAttempt = (
       const slot = (attempt - 1) % (1 + variants.length);
       if (slot > 0) {
         const chosen = variants[slot - 1];
-        const chosenCorrect = chosen.correctAnswer !== undefined ? chosen.correctAnswer : cleanQ.correctAnswer;
-        return {
-          ...cleanQ,
-          originalNumber: cleanQ.originalNumber || cleanQ.number,
-          variantIndex: slot - 1,
-          text: chosen.text || cleanQ.text,
-          options: chosen.options ? chosen.options.map((o: any) => ({ ...o })) : cleanQ.options,
-          tfStatements: chosen.tfStatements ? { ...chosen.tfStatements } : cleanQ.tfStatements,
-          correctAnswer: chosenCorrect,
-          solution: chosen.solution !== undefined ? chosen.solution : cleanQ.solution,
-          images: chosen.images !== undefined ? chosen.images : cleanQ.images,
-        };
+        if (chosen && typeof chosen === 'object') {
+          const chosenCorrect = chosen.correctAnswer !== undefined ? chosen.correctAnswer : cleanQ.correctAnswer;
+          const rawOpts = chosen.options !== undefined ? chosen.options : cleanQ.options;
+          const norm = normalizeQuestionOptions(rawOpts, cleanQ.type, chosenCorrect);
+          const rawSol = chosen.solution !== undefined ? chosen.solution : cleanQ.solution;
+          const safeSol = typeof rawSol === 'string'
+            ? rawSol.replace(/\[\[IMAGE_\d+\]\]/g, 'biểu đồ ở đề bài')
+            : rawSol;
+
+          return {
+            ...cleanQ,
+            originalNumber: cleanQ.originalNumber || cleanQ.number,
+            variantIndex: slot - 1,
+            text: chosen.text || cleanQ.text,
+            options: norm.options.length > 0 || cleanQ.type === 'short_answer' || cleanQ.type === 'writing'
+              ? norm.options
+              : cleanQ.options,
+            tfStatements: chosen.tfStatements ? { ...chosen.tfStatements } : cleanQ.tfStatements,
+            correctAnswer: norm.correctAnswer,
+            solution: safeSol,
+            images: chosen.images !== undefined ? chosen.images : cleanQ.images,
+          };
+        }
       }
     }
 
+    const normClean = normalizeQuestionOptions(cleanQ.options, cleanQ.type, cleanQ.correctAnswer);
     return {
       ...cleanQ,
       originalNumber: cleanQ.originalNumber || cleanQ.number,
+      options: normClean.options.length > 0 || cleanQ.type === 'short_answer' || cleanQ.type === 'writing'
+        ? normClean.options
+        : cleanQ.options,
+      correctAnswer: normClean.correctAnswer,
     };
   });
 

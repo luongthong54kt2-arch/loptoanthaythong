@@ -566,12 +566,14 @@ const QuestionCard: React.FC<any> = ({ question, displayNum, userAnswer, onChang
             <div className="space-y-2.5">
               {shuffledOptions.map((opt: any, idx: number) => {
                 const displayLetter = String.fromCharCode(65 + idx);
-                const selected = userAnswer?.toUpperCase() === opt.letter.toUpperCase();
+                const optLetter = String(opt?.letter ?? displayLetter).trim().toUpperCase();
+                const optText = typeof opt === 'string' ? opt : (opt?.text || '');
+                const selected = String(userAnswer ?? '').trim().toUpperCase() === optLetter;
                 return (
-                  <label key={opt.letter} className={`flex items-center gap-3 px-4 py-3 rounded-xl border-2 cursor-pointer ${selected ? 'border-amber-400 bg-amber-50' : 'border-gray-200 bg-gray-50'}`}>
-                    <input type="radio" value={opt.letter} checked={selected} onChange={(e) => onChange(e.target.value)} className="hidden" />
+                  <label key={optLetter || idx} className={`flex items-center gap-3 px-4 py-3 rounded-xl border-2 cursor-pointer ${selected ? 'border-amber-400 bg-amber-50' : 'border-gray-200 bg-gray-50'}`}>
+                    <input type="radio" value={optLetter} checked={selected} onChange={(e) => onChange(e.target.value)} className="hidden" />
                     <span className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm text-white shrink-0 ${selected ? 'bg-amber-400' : 'bg-teal-500'}`}>{displayLetter}</span>
-                    <MathText html={opt.text || ''} className="flex-1 min-w-0 overflow-x-auto text-gray-700 text-sm" />
+                    <MathText html={optText} className="flex-1 min-w-0 overflow-x-auto text-gray-700 text-sm" />
                   </label>
                 );
               })}
@@ -611,23 +613,25 @@ const TrueFalseGrid: React.FC<any> = ({ options, userAnswer, onChange }) => {
       <div className="divide-y-2 divide-teal-100">
         {options.map((opt: any, idx: number) => {
           const displayLetter = String.fromCharCode(97 + idx); // a, b, c, d
-          const cVal = tfMap[opt.letter.toLowerCase()];
+          const optLetter = String(opt?.letter ?? displayLetter).trim().toLowerCase();
+          const optText = typeof opt === 'string' ? opt : (opt?.text || '');
+          const cVal = tfMap[optLetter];
           
           return (
-            <div key={opt.letter} className="grid grid-cols-[1fr_70px_70px] sm:grid-cols-[1fr_90px_90px] bg-white divide-x-2 divide-teal-100 hover:bg-teal-50/30 transition-colors">
+            <div key={optLetter || idx} className="grid grid-cols-[1fr_70px_70px] sm:grid-cols-[1fr_90px_90px] bg-white divide-x-2 divide-teal-100 hover:bg-teal-50/30 transition-colors">
               
               <div className="px-4 py-4 flex gap-3 items-start min-w-0">
                 <span className="w-7 h-7 rounded-full bg-teal-50 text-teal-700 flex items-center justify-center text-[13px] font-black shrink-0 shadow-sm border border-teal-100">
                   {displayLetter}
                 </span>
-                <MathText html={opt.text || ''} className="flex-1 min-w-0 overflow-x-auto text-[15px] pt-0.5 text-gray-800" />
+                <MathText html={optText} className="flex-1 min-w-0 overflow-x-auto text-[15px] pt-0.5 text-gray-800" />
               </div>
 
               {/* NÚT ĐÚNG: Nút nhỏ, tinh tế */}
               {/* NÚT ĐÚNG: Nút tròn rõ ràng */}
               <button 
                 type="button"
-                onClick={() => handleSelect(opt.letter, 'T')} 
+                onClick={() => handleSelect(optLetter, 'T')} 
                 className={`flex items-center justify-center p-2 transition-all outline-none ${cVal === 'T' ? 'bg-emerald-500 text-white shadow-inner' : 'hover:bg-emerald-50'}`}
                 title="Chọn Đúng"
               >
@@ -646,7 +650,7 @@ const TrueFalseGrid: React.FC<any> = ({ options, userAnswer, onChange }) => {
               {/* NÚT SAI: Nút tròn rõ ràng */}
               <button 
                 type="button"
-                onClick={() => handleSelect(opt.letter, 'F')} 
+                onClick={() => handleSelect(optLetter, 'F')} 
                 className={`flex items-center justify-center p-2 transition-all outline-none ${cVal === 'F' ? 'bg-red-500 text-white shadow-inner' : 'hover:bg-red-50'}`}
                 title="Chọn Sai"
               >

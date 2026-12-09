@@ -45,7 +45,7 @@ function isQuestionCorrect(question: any, submission: any, partNum: number, sbRa
     }
     const userAnswer = getAnswerValue(submission?.answers, qNum);
     if (!userAnswer) return false;
-    const correctArr = (question.correctAnswer || '').toLowerCase().split(',').map((s: string) => s.trim()).filter(Boolean);
+    const correctArr = String(question.correctAnswer || '').toLowerCase().split(',').map((s: string) => s.trim()).filter(Boolean);
     let userAnswers: Record<string, string> = {};
     if (userAnswer.includes(':')) {
       userAnswer.split(',').forEach((p: string) => {
@@ -55,8 +55,8 @@ function isQuestionCorrect(question: any, submission: any, partNum: number, sbRa
     }
     const options = question.options || [];
     let correctCount = 0;
-    options.forEach((opt: any) => {
-      const letter = opt.letter.toLowerCase();
+    options.forEach((opt: any, idx: number) => {
+      const letter = String(opt?.letter ?? String.fromCharCode(97 + idx)).toLowerCase();
       const isCorrectStatement = correctArr.includes(letter);
       const userVal = userAnswers[letter];
       if ((userVal === 'T' && isCorrectStatement) || (userVal === 'F' && !isCorrectStatement)) {
@@ -491,7 +491,7 @@ const SubmissionDetailView: React.FC<SubmissionDetailViewProps> = ({
 
 // ─── TRẮC NGHIỆM ────────────────────────────────────────────────────────────
 const MultipleChoiceDetail = ({ question, userAnswer, displayIndex, maxPoints = 0 }) => {
-  const isCorrect = !!userAnswer && userAnswer.toUpperCase() === question.correctAnswer?.toUpperCase();
+  const isCorrect = !!userAnswer && String(userAnswer).trim().toUpperCase() === String(question.correctAnswer ?? '').trim().toUpperCase();
   const earnedPoints = isCorrect ? maxPoints : 0;
 
   return (

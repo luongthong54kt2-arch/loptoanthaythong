@@ -5,6 +5,7 @@ import { parseWordToExam } from '@/services/mathWordParserService'
 import { parseTexToExam } from '@/services/texParserService'
 import { createDefaultPointsConfig } from '@/services/scoringService'
 import { generateSimilarQuestions } from '@/services/geminiService'
+import { normalizeQuestionOptions } from '@/services/mergeExamsService'
 import { fmt } from '@/lib/helpers'
 import { supabase } from '@/lib/supabase'
 import Modal from '@/components/Modal'
@@ -349,10 +350,11 @@ export default function ExamMgmt() {
           const hasImg = (typeof origQ.text === 'string' && origQ.text.includes('data:image/')) || (origQ.images && origQ.images.length > 0)
           const g = generated[i]
           if (g && !hasImg) {
+            const norm = normalizeQuestionOptions(g.options ?? origQ.options, origQ.type, g.correctAnswer ?? origQ.correctAnswer)
             newVariantsByIdx[i].push({
               text: g.text || origQ.text,
-              options: g.options || origQ.options,
-              correctAnswer: g.correctAnswer ?? origQ.correctAnswer,
+              options: norm.options,
+              correctAnswer: norm.correctAnswer,
               solution: g.solution || origQ.solution,
             })
           }
