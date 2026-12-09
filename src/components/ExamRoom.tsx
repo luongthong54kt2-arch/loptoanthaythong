@@ -73,10 +73,10 @@ export function serializeTFAnswer(map: Record<string, 'T' | 'F'>): string {
     .join(',');
 }
 
-export function isTFFullyAnswered(answer: string | undefined, options: Array<{ letter: string }>): boolean {
+export function isTFFullyAnswered(answer: string | undefined, options: Array<{ letter?: string }>): boolean {
   if (!answer) return false;
   const map = parseTFAnswer(answer);
-  return options.every((opt) => map[opt.letter.toLowerCase()] !== undefined);
+  return options.every((opt: any, idx: number) => map[String(opt?.letter ?? String.fromCharCode(97 + idx)).toLowerCase()] !== undefined);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

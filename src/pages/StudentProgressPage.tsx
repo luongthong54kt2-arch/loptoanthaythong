@@ -564,11 +564,12 @@ export default function StudentProgressPage() {
                     // Parse correctMap cho TF
                     let correctMap: Record<string, boolean> = {}
                     if (qType === 'true_false') {
+                      const caStr = String(correctAnswer ?? '')
                       try {
-                        const p = JSON.parse(correctAnswer || '{}')
+                        const p = JSON.parse(caStr || '{}')
                         Object.keys(p).forEach(k => { correctMap[k.toLowerCase()] = !!p[k] })
                       } catch {
-                        correctAnswer.toLowerCase().split(',').map((s: string) => s.trim()).filter(Boolean)
+                        caStr.toLowerCase().split(',').map((s: string) => s.trim()).filter(Boolean)
                           .forEach((l: string) => { correctMap[l] = true })
                       }
                     }
@@ -609,20 +610,22 @@ export default function StudentProgressPage() {
                           {/* Trắc nghiệm: hiện đủ A/B/C/D */}
                           {qType === 'multiple_choice' && displayOpts.length > 0 && (
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-3">
-                              {displayOpts.map((opt: any) => {
-                                const isUser  = String(userAnswer||'').toUpperCase() === opt.letter.toUpperCase()
-                                const isRight = String(correctAnswer||'').toUpperCase() === opt.letter.toUpperCase()
+                              {displayOpts.map((opt: any, oIdx: number) => {
+                                const optLetter = String(opt?.letter ?? String.fromCharCode(65 + oIdx)).trim().toUpperCase()
+                                const optText = typeof opt === 'string' ? opt : (opt?.text || optLetter)
+                                const isUser  = String(userAnswer||'').trim().toUpperCase() === optLetter
+                                const isRight = String(correctAnswer||'').trim().toUpperCase() === optLetter
                                 let cls = 'bg-white border-gray-200 text-gray-700'
                                 if (isRight)       cls = 'bg-green-50 border-green-500 text-green-800 font-semibold'
                                 else if (isUser)   cls = 'bg-red-50 border-red-400 text-red-800'
                                 return (
-                                  <div key={opt.letter} className={`flex items-start gap-2 px-3 py-2 rounded-xl border-2 text-sm ${cls}`}>
+                                  <div key={optLetter || oIdx} className={`flex items-start gap-2 px-3 py-2 rounded-xl border-2 text-sm ${cls}`}>
                                     <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 mt-0.5
                                       ${isRight ? 'bg-green-500 text-white' : isUser ? 'bg-red-500 text-white' : 'bg-gray-200 text-gray-600'}`}>
-                                      {opt.letter}
+                                      {optLetter}
                                     </span>
                                     <div className="flex-1 min-w-0 text-xs leading-relaxed">
-                                      <MathText html={opt.text || opt.letter} />
+                                      <MathText html={optText} />
                                     </div>
                                     {isRight && <span className="text-green-600 font-bold shrink-0">✔</span>}
                                     {isUser && !isRight && <span className="text-red-500 font-bold shrink-0">✖</span>}
@@ -641,17 +644,18 @@ export default function StudentProgressPage() {
                                 <div className="py-2 bg-teal-700">Đáp án</div>
                                 <div className="py-2 bg-teal-800">KQ</div>
                               </div>
-                              {displayOpts.map((opt: any) => {
-                                const key = opt.letter.toLowerCase()
+                              {displayOpts.map((opt: any, oIdx: number) => {
+                                const key = String(opt?.letter ?? String.fromCharCode(97 + oIdx)).trim().toLowerCase()
+                                const optText = typeof opt === 'string' ? opt : (opt?.text || key)
                                 const userVal = tfAnswers[key]
                                 const shouldBeTrue = correctMap[key] ?? false
                                 const isOk = userVal ? (userVal === 'T' && shouldBeTrue) || (userVal === 'F' && !shouldBeTrue) : null
                                 return (
-                                  <div key={opt.letter} className={`grid grid-cols-[1fr_52px_52px_44px] border-t border-teal-100
+                                  <div key={key || oIdx} className={`grid grid-cols-[1fr_52px_52px_44px] border-t border-teal-100
                                     ${isOk === null ? 'bg-gray-50' : isOk ? 'bg-green-50/50' : 'bg-red-50/50'}`}>
                                     <div className="px-3 py-2.5 flex items-start gap-1.5 border-r border-teal-100">
-                                      <span className="w-5 h-5 bg-teal-100 text-teal-700 rounded-full flex items-center justify-center font-black text-[10px] shrink-0">{opt.letter}</span>
-                                      <div className="flex-1 min-w-0 leading-relaxed"><MathText html={opt.text || opt.letter} /></div>
+                                      <span className="w-5 h-5 bg-teal-100 text-teal-700 rounded-full flex items-center justify-center font-black text-[10px] shrink-0">{key}</span>
+                                      <div className="flex-1 min-w-0 leading-relaxed"><MathText html={optText} /></div>
                                     </div>
                                     <div className={`text-center py-2.5 font-bold border-r border-teal-100
                                       ${userVal ? (isOk ? 'text-green-700' : 'text-red-600') : 'text-gray-300'}`}>
