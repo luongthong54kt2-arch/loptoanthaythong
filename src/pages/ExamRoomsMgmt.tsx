@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react'
-import { MonitorPlay, Plus, Trash2, KeyRound, BarChart3, RefreshCw, Settings, FileSpreadsheet } from 'lucide-react'
+import { MonitorPlay, Plus, Trash2, KeyRound, BarChart3, RefreshCw, Settings, FileSpreadsheet, Calendar } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useExamRoomStore } from '@/store/examRoomStore'
 import { useExamStore } from '@/store/examStore'
@@ -22,6 +22,25 @@ const getExamNo = (title: string) => {
     return parseInt(match[1] || match[2], 10)
   }
   return 999
+}
+
+const WEEKDAYS_VI = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7']
+
+const formatReleaseDate = (dateStr?: string) => {
+  if (!dateStr) return null
+  const d = new Date(dateStr)
+  if (isNaN(d.getTime())) return null
+  const weekday = WEEKDAYS_VI[d.getDay()]
+  const day = String(d.getDate()).padStart(2, '0')
+  const month = String(d.getMonth() + 1).padStart(2, '0')
+  const year = d.getFullYear()
+  const hours = String(d.getHours()).padStart(2, '0')
+  const mins = String(d.getMinutes()).padStart(2, '0')
+  return {
+    weekday,
+    date: `${day}/${month}/${year}`,
+    time: `${hours}:${mins}`,
+  }
 }
 
 export default function ExamRoomsMgmt() {
@@ -451,65 +470,84 @@ export default function ExamRoomsMgmt() {
 
               return (
                 <div className="flex flex-col gap-3">
-                  {sortedRooms.map((room) => (
-                    <div 
-                      key={room.id} 
-                      id={`room-card-${room.id}`}
-                      className="bg-white border border-slate-200/60 rounded-2xl p-4 shadow-sm hover:border-teal-300 hover:shadow-md transition-all duration-200 flex flex-col md:flex-row md:items-center justify-between gap-4"
-                    >
-                      {/* Left: Code & Title & Class */}
-                      <div className="flex flex-col md:flex-row md:items-center gap-4 flex-1 min-w-0">
-                        <span className="font-mono text-sm font-extrabold text-teal-700 bg-teal-50 px-3 py-1.5 rounded-xl border border-teal-200 shadow-sm flex items-center gap-1.5 shrink-0 self-start md:self-auto">
-                          <KeyRound className="w-4 h-4 opacity-60" /> {room.code}
-                        </span>
-                        
-                        <div className="min-w-0 flex-1">
-                          <h4 className="font-bold text-gray-800 text-base leading-snug truncate" title={room.exams?.title}>
-                            {room.exams?.title || '—'}
-                          </h4>
-                          <p className="text-xs text-gray-400 font-bold mt-1 flex flex-wrap items-center gap-2">
-                            <span>Lớp học: <span className="text-gray-500 font-medium">{(room.classes as any)?.class_name || (room.classes as any)?.name || 'Tất cả'}</span></span>
-                            {room.settings?.varyNumbersOnRetry && (
-                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
-                                🎲 Đổi số liệu khi thi lại
-                              </span>
-                            )}
-                          </p>
-                        </div>
-                      </div>
+                  {sortedRooms.map((room) => {
+                    const releaseInfo = formatReleaseDate(room.created_at)
+                    const totalStudents = enrollments.filter(e => e.class_id === room.class_id && e.status === 'active').length
+                    const submittedCount = room.exam_submissions?.length || 0
 
-                      {/* Middle: Stats */}
-                      {(() => {
-                        const totalStudents = enrollments.filter(e => e.class_id === room.class_id && e.status === 'active').length
-                        const submittedCount = room.exam_submissions?.length || 0
-                        return (
-                          <div className="flex-col items-start shrink-0 min-w-[100px] gap-0.5 pl-4 border-l border-slate-200 hidden md:flex">
-                            <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">Đã làm bài</span>
-                            <div className="flex items-baseline gap-1 font-extrabold">
-                              <span className={`text-base ${submittedCount > 0 ? 'text-teal-600' : 'text-gray-400'}`}>
-                                {submittedCount}
+                    return (
+                      <div 
+                        key={room.id} 
+                        id={`room-card-${room.id}`}
+                        className="bg-white border border-slate-200/60 rounded-2xl p-4 shadow-sm hover:border-teal-300 hover:shadow-md transition-all duration-200 flex flex-col md:flex-row md:items-center justify-between gap-4"
+                      >
+                        {/* Left: Code & Title & Class */}
+                        <div className="flex flex-col md:flex-row md:items-center gap-4 flex-1 min-w-0">
+                          <span className="font-mono text-sm font-extrabold text-teal-700 bg-teal-50 px-3 py-1.5 rounded-xl border border-teal-200 shadow-sm flex items-center gap-1.5 shrink-0 self-start md:self-auto">
+                            <KeyRound className="w-4 h-4 opacity-60" /> {room.code}
+                          </span>
+                          
+                          <div className="min-w-0 flex-1">
+                            <h4 className="font-bold text-gray-800 text-base leading-snug truncate" title={room.exams?.title}>
+                              {room.exams?.title || '—'}
+                            </h4>
+                            <p className="text-xs text-gray-400 font-bold mt-1 flex flex-wrap items-center gap-2">
+                              <span>Lớp học: <span className="text-gray-500 font-medium">{(room.classes as any)?.class_name || (room.classes as any)?.name || 'Tất cả'}</span></span>
+                              {room.settings?.varyNumbersOnRetry && (
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                  🎲 Đổi số liệu khi thi lại
+                                </span>
+                              )}
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Middle: Release Date & Stats */}
+                        <div className="flex-col items-start shrink-0 min-w-[140px] gap-0.5 pl-4 border-l border-slate-200 hidden md:flex">
+                          <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider flex items-center gap-1">
+                            <Calendar className="w-3 h-3 text-teal-500" /> Ngày ra đề
+                          </span>
+                          {releaseInfo ? (
+                            <div className="flex flex-col leading-tight">
+                              <span className="text-xs font-extrabold text-teal-700">
+                                {releaseInfo.weekday}, {releaseInfo.date}
                               </span>
-                              <span className="text-gray-300 text-xs font-normal">/</span>
-                              <span className="text-gray-500 text-xs">
-                                {totalStudents} HS
+                              <span className="text-[11px] font-semibold text-gray-400">
+                                Lúc {releaseInfo.time}
                               </span>
                             </div>
+                          ) : (
+                            <span className="text-xs text-gray-400 font-semibold">—</span>
+                          )}
+                        </div>
+
+                        <div className="flex-col items-start shrink-0 min-w-[100px] gap-0.5 pl-4 border-l border-slate-200 hidden md:flex">
+                          <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">Đã làm bài</span>
+                          <div className="flex items-baseline gap-1 font-extrabold">
+                            <span className={`text-base ${submittedCount > 0 ? 'text-teal-600' : 'text-gray-400'}`}>
+                              {submittedCount}
+                            </span>
+                            <span className="text-gray-300 text-xs font-normal">/</span>
+                            <span className="text-gray-500 text-xs">
+                              {totalStudents} HS
+                            </span>
                           </div>
-                        )
-                      })()}
-                      
-                      {/* Right: Time, Status, and Actions */}
-                      <div className="flex items-center justify-between md:justify-end gap-5 shrink-0 pt-3 md:pt-0 border-t md:border-t-0 border-slate-100">
-                        {/* Mobile view of stats */}
-                        {(() => {
-                          const totalStudents = enrollments.filter(e => e.class_id === room.class_id && e.status === 'active').length
-                          const submittedCount = room.exam_submissions?.length || 0
-                          return (
-                            <span className="text-[11px] font-bold text-gray-500 md:hidden bg-slate-50 border border-slate-200/50 px-2 py-1 rounded-xl">
+                        </div>
+                        
+                        {/* Right: Time, Status, and Actions */}
+                        <div className="flex items-center justify-between md:justify-end gap-5 shrink-0 pt-3 md:pt-0 border-t md:border-t-0 border-slate-100">
+                          {/* Mobile view of release date & stats */}
+                          <div className="flex flex-wrap items-center gap-1.5 md:hidden">
+                            {releaseInfo && (
+                              <span className="text-[11px] font-bold text-teal-700 bg-teal-50 border border-teal-200/70 px-2 py-1 rounded-xl flex items-center gap-1">
+                                <Calendar className="w-3 h-3" />
+                                {releaseInfo.weekday}, {releaseInfo.date} ({releaseInfo.time})
+                              </span>
+                            )}
+                            <span className="text-[11px] font-bold text-gray-500 bg-slate-50 border border-slate-200/50 px-2 py-1 rounded-xl">
                               Đã nộp: {submittedCount}/{totalStudents}
                             </span>
-                          )
-                        })()}
+                          </div>
 
                         <span className="text-xs text-gray-400 font-bold bg-slate-50 px-2.5 py-1.5 rounded-xl border border-slate-150 shrink-0">
                           {room.time_limit} phút
@@ -567,7 +605,8 @@ export default function ExamRoomsMgmt() {
                         </div>
                       </div>
                     </div>
-                  ))}
+                    )
+                  })}
                 </div>
               )
             })()}
