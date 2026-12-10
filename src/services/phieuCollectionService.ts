@@ -75,8 +75,8 @@ export function formatBytes(bytes: number): string {
 // Nén ảnh nhẹ bằng Canvas trước khi ghép PDF
 export async function compressImageToJpeg(
   file: File,
-  maxWidth = 1400,
-  quality = 0.76
+  maxWidth = 1200,
+  quality = 0.7
 ): Promise<{ dataUrl: string; width: number; height: number }> {
   return new Promise((resolve, reject) => {
     const img = new Image()
@@ -254,14 +254,33 @@ export async function uploadAndSaveSubmission(params: {
   const fileName = `${cleanCode}_${cleanName}.pdf`
   const filePath = `${params.shortCode}/${fileName}`
 
-  const { error: uploadError } = await supabase.storage
-    .from(STORAGE_BUCKET)
-    .upload(filePath, params.pdfBlob, {
-      contentType: 'application/pdf',
-      upsert: true, // Ghi đè nếu học sinh nộp lại
-    })
-
-  if (uploadError) throw uploadError
+  // Upload có timeout + tự thử lại (mạng 4G yếu không bị xoay mãi)
+  let lastErr: any = null
+  let uploaded = false
+  for (let attempt = 1; attempt <= 3 && !uploaded; attempt++) {
+    try {
+      const timeoutMs = 45000 + attempt * 15000
+      const res: any = await Promise.race([
+        supabase.storage.from(STORAGE_BUCKET).upload(filePath, params.pdfBlob, {
+          contentType: 'application/pdf',
+          upsert: true, // Ghi đè nếu học sinh nộp lại
+        }),
+        new Promise((_, rej) =>
+          setTimeout(() => rej(new Error('Mạng chậm, tải lên quá thời gian')), timeoutMs)
+        ),
+      ])
+      if (res?.error) throw res.error
+      uploaded = true
+    } catch (e) {
+      lastErr = e
+      if (attempt < 3) await new Promise((r) => setTimeout(r, 1500 * attempt))
+    }
+  }
+  if (!uploaded) {
+    throw new Error(
+      `Không tải được bài lên (${lastErr?.message || 'lỗi mạng'}). Em bật lại Wi-Fi/4G rồi bấm Nộp lại nhé.`
+    )
+  }
 
   const { data: urlData } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(filePath)
   const fileUrl = `${urlData.publicUrl}?t=${Date.now()}`
