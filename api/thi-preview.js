@@ -61,14 +61,7 @@ export default async function handler(req, res) {
 
   const safeTitle = escapeHtml(title)
   const safeDesc = escapeHtml(description)
-
-  res.setHeader('Content-Type', 'text/html; charset=utf-8')
-  res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=60')
-  return res.status(200).send(`<!DOCTYPE html>
-<html lang="vi">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  const metaTags = `
     <title>${safeTitle}</title>
     <meta name="description" content="${safeDesc}" />
     <meta property="og:type" content="website" />
@@ -76,11 +69,34 @@ export default async function handler(req, res) {
     <meta property="og:description" content="${safeDesc}" />
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:title" content="${safeTitle}" />
-    <meta name="twitter:description" content="${safeDesc}" />
+    <meta name="twitter:description" content="${safeDesc}" />`
+
+  // Lấy chính file index.html đã build để Zalo in-app browser vẫn chạy React app bình thường
+  try {
+    const host = req.headers['x-forwarded-host'] || req.headers.host || 'loptoanthaythong.vercel.app'
+    const proto = req.headers['x-forwarded-proto'] || 'https'
+    const indexResp = await fetch(`${proto}://${host}/index.html`)
+    if (indexResp.ok) {
+      let html = await indexResp.text()
+      html = html.replace(/<title>[\s\S]*?<\/title>/i, metaTags.trim())
+      res.setHeader('Content-Type', 'text/html; charset=utf-8')
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate')
+      return res.status(200).send(html)
+    }
+  } catch (err) {
+    console.error('thi-preview index.html fetch error:', err)
+  }
+
+  res.setHeader('Content-Type', 'text/html; charset=utf-8')
+  return res.status(200).send(`<!DOCTYPE html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    ${metaTags}
   </head>
   <body>
-    <h1>${safeTitle}</h1>
-    <p>${safeDesc}</p>
+    <p>Đang tải trang nộp bài...</p>
   </body>
 </html>`)
 }
