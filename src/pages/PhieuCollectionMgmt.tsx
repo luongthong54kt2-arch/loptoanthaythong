@@ -2,8 +2,10 @@ import React, { useEffect, useState, useMemo } from 'react'
 import { useDataStore } from '@/store/dataStore'
 import {
   PhieuCollection,
+  PhieuCollectionType,
   PhieuSubmission,
   SimpleStudent,
+  getCollectionType,
   getCollections,
   createCollection,
   toggleCollectionActive,
@@ -41,10 +43,13 @@ export default function PhieuCollectionMgmt() {
   const [submissions, setSubmissions] = useState<PhieuSubmission[]>([])
   const [loading, setLoading] = useState(true)
   const [filterTab, setFilterTab] = useState<'all' | 'submitted' | 'missing'>('all')
+  const [typeFilter, setTypeFilter] = useState<'all' | PhieuCollectionType>('all')
+  const [classFilter, setClassFilter] = useState<string>('all')
 
   // Tạo đợt mới
   const [showCreate, setShowCreate] = useState(false)
   const [newClassId, setNewClassId] = useState('')
+  const [newType, setNewType] = useState<PhieuCollectionType>('btvn')
   const [newTitle, setNewTitle] = useState('')
   const [newDesc, setNewDesc] = useState('')
   const [creating, setCreating] = useState(false)
@@ -135,6 +140,7 @@ export default function PhieuCollectionMgmt() {
         title: newTitle.trim(),
         class_id: newClassId,
         class_name: clsName,
+        collection_type: newType,
         description: newDesc.trim(),
       })
       setCollections((prev) => [created, ...prev])
@@ -157,22 +163,41 @@ export default function PhieuCollectionMgmt() {
   }
 
   async function handleCreateAllClasses() {
-    const existingClassIds = new Set(collections.filter((c) => c.is_active).map((c) => c.class_id))
-    const missingClasses = classes.filter((c) => !existingClassIds.has(c.id))
-    if (missingClasses.length === 0) {
-      toast('Tất cả các lớp đều đã có link thu phiếu đang mở!')
+    const activeByClassAndType = new Set(
+      collections
+        .filter((c) => c.is_active)
+        .map((c) => `${c.class_id}__${getCollectionType(c)}`)
+    )
+
+    const tasks: Array<{ cls: any; type: PhieuCollectionType }> = []
+    for (const cls of classes as any[]) {
+      if (!activeByClassAndType.has(`${cls.id}__btvn`)) {
+        tasks.push({ cls, type: 'btvn' })
+      }
+      if (!activeByClassAndType.has(`${cls.id}__thi`)) {
+        tasks.push({ cls, type: 'thi' })
+      }
+    }
+
+    if (tasks.length === 0) {
+      toast('Tất cả các lớp đều đã có đủ 2 link (BTVN & Phiếu thi) đang mở!')
       return
     }
+
     setCreatingAll(true)
     try {
       const createdList: PhieuCollection[] = []
-      for (const cls of missingClasses as any[]) {
+      for (const { cls, type } of tasks) {
         const clsName = cls?.name || cls?.class_name || cls?.title || 'Lớp'
+        const isBtvn = type === 'btvn'
         const created = await createCollection({
-          title: `Thu phiếu ảnh & PDF - ${clsName}`,
+          title: isBtvn ? `Thu phiếu BTVN - ${clsName}` : `Thu phiếu thi - ${clsName}`,
           class_id: cls.id,
           class_name: clsName,
-          description: 'Phụ huynh / Học sinh chụp ảnh bài làm hoặc tải file PDF lên tại đây.',
+          collection_type: type,
+          description: isBtvn
+            ? 'Phụ huynh / Học sinh chụp ảnh hoặc tải file PDF Phiếu bài tập về nhà lên tại đây.'
+            : 'Phụ huynh / Học sinh chụp ảnh hoặc tải file PDF Phiếu thi lên tại đây.',
         })
         createdList.push(created)
       }
@@ -180,7 +205,7 @@ export default function PhieuCollectionMgmt() {
       if (!selectedId && createdList.length > 0) {
         setSelectedId(createdList[0].id)
       }
-      toast.success(`Đã tạo link thu riêng cho ${createdList.length} lớp!`)
+      toast.success(`Đã tạo ${createdList.length} link thu riêng (BTVN & Phiếu thi) cho các lớp!`)
     } catch (err: any) {
       toast.error(err?.message || 'Lỗi khi tạo link hàng loạt')
     } finally {
@@ -274,6 +299,14 @@ export default function PhieuCollectionMgmt() {
     }
   }
 
+  const filteredCollections = useMemo(() => {
+    return collections.filter((col) => {
+      if (typeFilter !== 'all' && getCollectionType(col) !== typeFilter) return false
+      if (classFilter !== 'all' && col.class_id !== classFilter) return false
+      return true
+    })
+  }, [collections, typeFilter, classFilter])
+
   const subMap = useMemo(() => {
     const m = new Map<string, PhieuSubmission>()
     submissions.forEach((s) => m.set(s.student_id, s))
@@ -324,7 +357,7 @@ export default function PhieuCollectionMgmt() {
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white font-semibold text-sm shadow-sm transition"
           >
             {creatingAll ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
-            Tạo link cho tất cả lớp
+            Tạo đủ 2 link (BTVN & Thi) cho tất cả lớp
           </button>
           <button
             onClick={() => setShowCreate(true)}
@@ -360,6 +393,33 @@ export default function PhieuCollectionMgmt() {
                   <option key={c.id} value={c.id}>{c.name || c.class_name || c.title || c.id}</option>
                 ))}
               </select>
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-slate-700 mb-1">Loại phiếu</label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setNewType('btvn')}
+                  className={`py-2 px-3 rounded-xl border text-sm font-semibold transition ${
+                    newType === 'btvn'
+                      ? 'bg-sky-50 border-sky-500 text-sky-800'
+                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  Phiếu BTVN
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setNewType('thi')}
+                  className={`py-2 px-3 rounded-xl border text-sm font-semibold transition ${
+                    newType === 'thi'
+                      ? 'bg-violet-50 border-violet-500 text-violet-800'
+                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  Phiếu thi
+                </button>
+              </div>
             </div>
             <div>
               <label className="block text-sm font-semibold text-slate-700 mb-1">Tên đợt thu phiếu</label>
@@ -406,12 +466,51 @@ export default function PhieuCollectionMgmt() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Cột trái: Danh sách đợt thu */}
         <div className="lg:col-span-4 space-y-3">
-          {collections.length === 0 ? (
+          {/* Bộ lọc loại phiếu & lớp */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-3 space-y-2.5">
+            <div className="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl">
+              {([
+                { key: 'all', label: 'Tất cả' },
+                { key: 'btvn', label: 'Phiếu BTVN' },
+                { key: 'thi', label: 'Phiếu thi' },
+              ] as const).map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => setTypeFilter(t.key)}
+                  className={`py-1.5 px-2 rounded-lg text-xs font-semibold transition ${
+                    typeFilter === t.key ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            <select
+              value={classFilter}
+              onChange={(e) => setClassFilter(e.target.value)}
+              className="w-full px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-700 bg-slate-50"
+            >
+              <option value="all">Tất cả các lớp ({classes.length})</option>
+              {classes.map((c: any) => (
+                <option key={c.id} value={c.id}>
+                  {c.name || c.class_name || c.title || c.id}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {filteredCollections.length === 0 ? (
             <div className="bg-white rounded-2xl border border-slate-200 p-6 text-center text-sm text-slate-500">
-              Chưa có đợt thu phiếu nào. Bấm "Tạo đợt thu phiếu mới" để bắt đầu.
+              {collections.length === 0
+                ? 'Chưa có đợt thu phiếu nào. Bấm "Tạo đủ 2 link (BTVN & Thi) cho tất cả lớp" để bắt đầu.'
+                : 'Không có đợt thu phiếu nào khớp bộ lọc.'}
             </div>
           ) : (
-            collections.map((col) => (
+            filteredCollections.map((col) => {
+              const colType = getCollectionType(col)
+              const isBtvn = colType === 'btvn'
+              return (
               <div
                 key={col.id}
                 onClick={() => setSelectedId(col.id)}
@@ -422,11 +521,20 @@ export default function PhieuCollectionMgmt() {
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 mb-1">
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-teal-100 text-teal-800">
-                    {col.class_name}
-                  </span>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-teal-100 text-teal-800">
+                      {col.class_name}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-xs font-bold ${
+                        isBtvn ? 'bg-sky-100 text-sky-800' : 'bg-violet-100 text-violet-800'
+                      }`}
+                    >
+                      {isBtvn ? 'Phiếu BTVN' : 'Phiếu thi'}
+                    </span>
+                  </div>
                   <span
-                    className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
+                    className={`text-xs font-semibold px-2 py-0.5 rounded-full shrink-0 ${
                       col.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'
                     }`}
                   >
@@ -449,7 +557,8 @@ export default function PhieuCollectionMgmt() {
                   </button>
                 </div>
               </div>
-            ))
+              )
+            })
           )}
         </div>
 
@@ -464,7 +573,21 @@ export default function PhieuCollectionMgmt() {
               {/* Top bar */}
               <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-slate-100">
                 <div>
-                  <h2 className="text-lg font-bold text-slate-900">{selectedCollection.title}</h2>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="text-lg font-bold text-slate-900">{selectedCollection.title}</h2>
+                    {(() => {
+                      const isBtvn = getCollectionType(selectedCollection) === 'btvn'
+                      return (
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                            isBtvn ? 'bg-sky-100 text-sky-800' : 'bg-violet-100 text-violet-800'
+                          }`}
+                        >
+                          {isBtvn ? 'Phiếu BTVN' : 'Phiếu thi'}
+                        </span>
+                      )
+                    })()}
+                  </div>
                   <div className="flex flex-wrap items-center gap-3 mt-1 text-xs text-slate-500">
                     <span>Lớp: <b>{selectedCollection.class_name}</b></span>
                     <span>•</span>

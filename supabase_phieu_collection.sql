@@ -6,11 +6,16 @@ CREATE TABLE IF NOT EXISTS public.phieu_collections (
   title text NOT NULL,
   class_id text NOT NULL,
   class_name text NOT NULL,
+  collection_type text DEFAULT 'thi',
   description text DEFAULT '',
   deadline timestamptz,
   is_active boolean DEFAULT true,
   created_at timestamptz DEFAULT now()
 );
+
+-- Nếu bảng đã tồn tại từ trước, bổ sung cột phân loại BTVN / Phiếu thi
+ALTER TABLE public.phieu_collections
+  ADD COLUMN IF NOT EXISTS collection_type text DEFAULT 'thi';
 
 CREATE TABLE IF NOT EXISTS public.phieu_submissions (
   id uuid DEFAULT gen_random_uuid() PRIMARY KEY,

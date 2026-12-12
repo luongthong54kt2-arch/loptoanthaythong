@@ -5,6 +5,7 @@ import {
   PhieuCollection,
   PhieuSubmission,
   SimpleStudent,
+  getCollectionType,
   getCollectionByCode,
   getSubmissionsByCollection,
   imagesToPdfBlob,
@@ -236,9 +237,23 @@ export default function PhieuSubmitPage() {
         {/* Header */}
         <div className="bg-white rounded-2xl shadow-sm border border-teal-100 p-5">
           <div className="flex items-center justify-between gap-2 mb-2">
-            <span className="px-3 py-1 rounded-full text-xs font-bold bg-teal-100 text-teal-800">
-              {collection.class_name}
-            </span>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="px-3 py-1 rounded-full text-xs font-bold bg-teal-100 text-teal-800">
+                {collection.class_name}
+              </span>
+              {(() => {
+                const isBtvn = getCollectionType(collection) === 'btvn'
+                return (
+                  <span
+                    className={`px-3 py-1 rounded-full text-xs font-bold ${
+                      isBtvn ? 'bg-sky-100 text-sky-800' : 'bg-violet-100 text-violet-800'
+                    }`}
+                  >
+                    {isBtvn ? 'Phiếu BTVN' : 'Phiếu thi'}
+                  </span>
+                )
+              })()}
+            </div>
             <span className="text-xs font-mono text-slate-400">Mã: {collection.short_code}</span>
           </div>
           <h1 className="text-xl font-bold text-slate-900">{collection.title}</h1>

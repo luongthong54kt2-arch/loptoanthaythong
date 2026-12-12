@@ -2,16 +2,30 @@ import { supabase } from '@/lib/supabase'
 import { jsPDF } from 'jspdf'
 import JSZip from 'jszip'
 
+export type PhieuCollectionType = 'btvn' | 'thi'
+
 export interface PhieuCollection {
   id: string
   short_code: string
   title: string
   class_id: string
   class_name: string
+  collection_type?: PhieuCollectionType
   description?: string
   deadline?: string | null
   is_active: boolean
   created_at: string
+}
+
+export function getCollectionType(col: Pick<PhieuCollection, 'collection_type' | 'title'>): PhieuCollectionType {
+  if (col.collection_type === 'btvn' || col.collection_type === 'thi') {
+    return col.collection_type
+  }
+  const t = (col.title || '').toLowerCase()
+  if (t.includes('btvn') || t.includes('bài tập về nhà') || t.includes('bai tap ve nha')) {
+    return 'btvn'
+  }
+  return 'thi'
 }
 
 export interface PhieuSubmission {
@@ -188,23 +202,41 @@ export async function createCollection(payload: {
   title: string
   class_id: string
   class_name: string
+  collection_type?: PhieuCollectionType
   description?: string
   deadline?: string | null
 }): Promise<PhieuCollection> {
   const short_code = generateShortCode(6)
-  const { data, error } = await supabase
+  const baseRow = {
+    short_code,
+    title: payload.title.trim(),
+    class_id: payload.class_id,
+    class_name: payload.class_name,
+    description: payload.description?.trim() || '',
+    deadline: payload.deadline || null,
+    is_active: true,
+  }
+
+  const rowWithType = payload.collection_type
+    ? { ...baseRow, collection_type: payload.collection_type }
+    : baseRow
+
+  let { data, error } = await supabase
     .from('phieu_collections')
-    .insert({
-      short_code,
-      title: payload.title.trim(),
-      class_id: payload.class_id,
-      class_name: payload.class_name,
-      description: payload.description?.trim() || '',
-      deadline: payload.deadline || null,
-      is_active: true,
-    })
+    .insert(rowWithType)
     .select()
     .single()
+
+  // Fallback nếu DB chưa chạy ALTER TABLE thêm cột collection_type
+  if (error && payload.collection_type && String(error.message || '').includes('collection_type')) {
+    const retry = await supabase
+      .from('phieu_collections')
+      .insert(baseRow)
+      .select()
+      .single()
+    data = retry.data
+    error = retry.error
+  }
 
   if (error) throw error
   return data as PhieuCollection
