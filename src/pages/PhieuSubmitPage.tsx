@@ -64,6 +64,11 @@ export default function PhieuSubmitPage() {
     try {
       const col = await getCollectionByCode(shortCode)
       setCollection(col)
+      if (col) {
+        const isBtvn = getCollectionType(col) === 'btvn'
+        const prefix = isBtvn ? 'THU PHIẾU BÀI TẬP VỀ NHÀ' : 'THU PHIẾU THI'
+        document.title = col.class_name ? `${prefix} - ${col.class_name}` : prefix
+      }
       if (!col) {
         setLoading(false)
         return
@@ -260,6 +265,9 @@ export default function PhieuSubmitPage() {
           {collection.description && (
             <p className="text-sm text-slate-600 mt-1">{collection.description}</p>
           )}
+          <div className="mt-3 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm font-medium">
+            <span className="font-bold">LƯU Ý:</span> Khi chụp xong cắt ảnh góc cạnh thật đẹp rồi gửi vào đường link đúng tên học sinh.
+          </div>
           {!collection.is_active && (
             <div className="mt-3 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-medium flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />

@@ -196,8 +196,8 @@ export default function PhieuCollectionMgmt() {
           class_name: clsName,
           collection_type: type,
           description: isBtvn
-            ? 'Phụ huynh / Học sinh chụp ảnh hoặc tải file PDF Phiếu bài tập về nhà lên tại đây.'
-            : 'Phụ huynh / Học sinh chụp ảnh hoặc tải file PDF Phiếu thi lên tại đây.',
+            ? 'Lưu ý: Khi chụp xong cắt ảnh góc cạnh thật đẹp rồi gửi vào đường link đúng tên học sinh.'
+            : 'Lưu ý: Khi chụp xong cắt ảnh góc cạnh thật đẹp rồi gửi vào đường link đúng tên học sinh.',
         })
         createdList.push(created)
       }

@@ -3,6 +3,17 @@
   "outputDirectory": "dist",
   "framework": "vite",
   "rewrites": [
+    {
+      "source": "/thi",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(Zalo|zalo|ZALO|facebookexternalhit|Facebot|Twitterbot|TelegramBot|WhatsApp|Discordbot|Slackbot|LinkedInBot).*"
+        }
+      ],
+      "destination": "/api/thi-preview"
+    },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]
 }
