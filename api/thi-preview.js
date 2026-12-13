@@ -15,7 +15,7 @@ function escapeHtml(str = '') {
 }
 
 function isBtvnCollection(col) {
-  if (!col) return true
+  if (!col) return false
   if (col.collection_type === 'btvn') return true
   if (col.collection_type === 'thi') return false
   const t = String(col.title || '').toLowerCase()
@@ -25,14 +25,14 @@ function isBtvnCollection(col) {
 export default async function handler(req, res) {
   const nop = String(req.query?.nop || '').trim().toUpperCase()
 
-  let title = 'THU PHIẾU BÀI TẬP VỀ NHÀ'
+  let title = 'THU PHIẾU BÀI LÀM'
   let description = NOTE_TEXT
 
   if (nop) {
     try {
       const apiUrl = `${SUPABASE_URL}/rest/v1/phieu_collections?short_code=eq.${encodeURIComponent(
         nop
-      )}&select=title,class_name,collection_type,description&limit=1`
+      )}&select=*&limit=1`
 
       const resp = await fetch(apiUrl, {
         headers: {

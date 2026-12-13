@@ -307,6 +307,16 @@ export default function PhieuCollectionMgmt() {
     })
   }, [collections, typeFilter, classFilter])
 
+  useEffect(() => {
+    if (filteredCollections.length === 0) {
+      if (selectedId) setSelectedId('')
+      return
+    }
+    if (!filteredCollections.some((c) => c.id === selectedId)) {
+      setSelectedId(filteredCollections[0].id)
+    }
+  }, [filteredCollections, selectedId])
+
   const subMap = useMemo(() => {
     const m = new Map<string, PhieuSubmission>()
     submissions.forEach((s) => m.set(s.student_id, s))
