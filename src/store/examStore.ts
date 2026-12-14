@@ -8,6 +8,8 @@ interface ExamState {
   createExam: (examData: any, title: string) => Promise<string>
   deleteExam: (id: string) => Promise<void>
   getExamData: (id: string) => Promise<any> // ✅ THÊM HÀM NÀY
+  updateExamMeta: (id: string, updates: Record<string, any>) => Promise<void>
+  batchUpdateExamMeta: (ids: string[], updates: Record<string, any>) => Promise<void>
 }
 
 export const useExamStore = create<ExamState>((set, get) => ({
@@ -19,7 +21,7 @@ export const useExamStore = create<ExamState>((set, get) => ({
     try {
       const { data, error } = await supabase
         .from('exams')
-        .select('id, title, created_at, pdfUrl:data->>pdfUrl, pdfDriveUrl:data->>pdfDriveUrl, pdfBase64:data->>pdfBase64, folder:data->>folder, variantCount:data->>variantCount')
+        .select('id, title, created_at, pdfUrl:data->>pdfUrl, pdfDriveUrl:data->>pdfDriveUrl, pdfBase64:data->>pdfBase64, folder:data->>folder, variantCount:data->>variantCount, archived:data->>archived, usedOffline:data->>usedOffline')
         .order('created_at', { ascending: false })
       if (error) throw error
       set({ exams: data || [] })
@@ -52,5 +54,30 @@ export const useExamStore = create<ExamState>((set, get) => ({
     const { data, error } = await supabase.from('exams').select('data').eq('id', id).single()
     if (error) throw error
     return data.data
-  }
+  },
+
+  updateExamMeta: async (id, updates) => {
+    const { data: row, error: fetchErr } = await supabase.from('exams').select('data').eq('id', id).single()
+    if (fetchErr) throw fetchErr
+    const nextData = { ...(row?.data || {}), ...updates }
+    const { error } = await supabase.from('exams').update({ data: nextData }).eq('id', id)
+    if (error) throw error
+    set((state) => ({
+      exams: state.exams.map((ex) => (ex.id === id ? { ...ex, ...updates } : ex)),
+    }))
+  },
+
+  batchUpdateExamMeta: async (ids, updates) => {
+    for (const id of ids) {
+      const { data: row, error: fetchErr } = await supabase.from('exams').select('data').eq('id', id).single()
+      if (fetchErr) throw fetchErr
+      const nextData = { ...(row?.data || {}), ...updates }
+      const { error } = await supabase.from('exams').update({ data: nextData }).eq('id', id)
+      if (error) throw error
+    }
+    const idSet = new Set(ids)
+    set((state) => ({
+      exams: state.exams.map((ex) => (idSet.has(ex.id) ? { ...ex, ...updates } : ex)),
+    }))
+  },
 }))
