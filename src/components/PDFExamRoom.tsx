@@ -355,7 +355,9 @@ const PDFExamRoom: React.FC<PDFExamRoomProps> = ({
 
     const timer = setTimeout(() => {
       const merged = mergeAnswers(mcAnswers, tfAnswers, saAnswers, writingAnswers);
-      void saveAnswersProgress(submissionId, merged);
+      void saveAnswersProgress(submissionId, merged).catch((err) => {
+        console.warn('Auto-save progress failed:', err);
+      });
     }, 2000);
 
     return () => clearTimeout(timer);

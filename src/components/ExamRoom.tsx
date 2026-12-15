@@ -296,7 +296,9 @@ const ExamRoom: React.FC<ExamRoomProps> = ({ room, exam, student, existingSubmis
     if (!submissionId || isSubmitting) return;
 
     const timer = setTimeout(() => {
-      void saveAnswersProgress(submissionId, userAnswers);
+      void saveAnswersProgress(submissionId, userAnswers).catch((err) => {
+        console.warn('Auto-save progress failed:', err);
+      });
     }, 2000);
 
     return () => clearTimeout(timer);

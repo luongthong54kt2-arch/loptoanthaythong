@@ -3,7 +3,7 @@
 // Bài tự luận: WYSIWYG Editor + Click để sửa công thức trực quan
 
 import React, { useState, useRef, useCallback, useEffect } from 'react';
-import { parseEssayAnswer, serializeEssayAnswer } from '../services/essayGradingService';
+import { parseEssayAnswer, serializeEssayAnswer, compressImageFileToBase64 } from '../services/essayGradingService';
 
 // ─── MathLive alias ───────────
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -17,15 +17,6 @@ interface EssayQuestionInputProps {
   placeholder?: string;
   maxImages?: number;
   disabled?: boolean;
-}
-
-async function fileToBase64(file: File): Promise<EssayImage> {
-  return new Promise((res, rej) => {
-    const r = new FileReader();
-    r.onload = () => res({ data: (r.result as string).split(',')[1], type: file.type || 'image/jpeg', name: file.name });
-    r.onerror = rej;
-    r.readAsDataURL(file);
-  });
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -240,17 +231,22 @@ const EssayQuestionInput: React.FC<EssayQuestionInputProps> = ({
   // ── 5. QUẢN LÝ ẢNH CHỤP ──
   const addImages = useCallback(async (files: File[]) => {
     const slots = maxImages - images.length;
-    if (slots <= 0) return;
+    if (slots <= 0 || files.length === 0) return;
     setUploading(true);
     try {
-      const toAdd = await Promise.all(files.slice(0, slots).map(fileToBase64));
+      const toAdd = await Promise.all(
+        files.slice(0, slots).map(f => compressImageFileToBase64(f))
+      );
       setImages(prev => {
         const newImgs = [...prev, ...toAdd];
         onChange(serializeEssayAnswer({ text: rawTextRef.current, images: newImgs }));
         return newImgs;
       });
+    } catch (err) {
+      console.error('Lỗi tải/nén ảnh bài làm:', err);
+      alert('Không thể đọc ảnh đã chọn. Vui lòng chọn lại ảnh khác.');
     } finally { setUploading(false); }
-  }, [images, maxImages, onChange]);
+  }, [images.length, maxImages, onChange]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     addImages(Array.from(e.target.files || []));
@@ -413,7 +409,7 @@ const EssayQuestionInput: React.FC<EssayQuestionInputProps> = ({
             {isDragging ? '📥 Thả ảnh vào đây...' : images.length === 0 ? 'Thêm ảnh chụp giấy nháp nếu cần' : `Đã tải lên ${images.length} ảnh (tối đa ${maxImages})`}
           </p>
           {hasContent && !disabled && (
-            <button onClick={() => { if(editorRef.current) editorRef.current.innerHTML = ''; triggerChange(); setImages([]); }} className="text-xs font-bold text-gray-400 hover:text-red-500 transition-colors px-3 py-1.5 rounded-lg hover:bg-red-50">Xóa bài</button>
+            <button onClick={() => { if(editorRef.current) editorRef.current.innerHTML = ''; rawTextRef.current = ''; setImages([]); onChange(serializeEssayAnswer({ text: '', images: [] })); }} className="text-xs font-bold text-gray-400 hover:text-red-500 transition-colors px-3 py-1.5 rounded-lg hover:bg-red-50">Xóa bài</button>
           )}
         </div>
       </div>

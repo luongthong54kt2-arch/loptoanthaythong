@@ -1,7 +1,7 @@
 // src/services/submissionService.ts
 import { supabase } from '@/lib/supabase';
 import { calculateScore } from './scoringService';
-import { gradeEssayWithGemini } from './essayGradingService';
+import { gradeEssayWithGemini, compressEssayAnswersPayload } from './essayGradingService';
 import { Exam, StudentInfo } from '../types';
 import { syncMCQSolutionLetter, normalizeQuestionOptions } from './mergeExamsService';
 
@@ -159,6 +159,26 @@ export function rehydrateShuffledExam(shuffledExam: any, originalExamData: any):
   };
 }
 
+const inFlightSaves = new Map<string, Promise<void>>();
+const lastSavedAnswersHash = new Map<string, string>();
+const submittingIds = new Set<string>();
+
+function normalizeAnswersMap(answers: Record<number, string>): Record<string, string> {
+  const normalized: Record<string, string> = {};
+  Object.entries(answers || {}).forEach(([key, val]) => {
+    if (val !== undefined && val !== null) {
+      normalized[String(key)] = String(val);
+    }
+  });
+  return normalized;
+}
+
+function isStatementTimeoutError(err: any): boolean {
+  const code = String(err?.code || '');
+  const msg = String(err?.message || '').toLowerCase();
+  return code === '57014' || msg.includes('statement timeout');
+}
+
 export const submitExam = async (
   submissionId: string,
   answers: Record<number, string>,
@@ -170,175 +190,236 @@ export const submitExam = async (
     duration: number;
   }
 ) => {
-  // Chấm điểm tự động các phần trắc nghiệm/trả lời ngắn
-  const scoreBreakdown = calculateScore(answers, exam);
-
-  // Tự động chấm câu hỏi tự luận bằng AI nếu có cấu hình API key
-  const writingQuestions = exam.questions?.filter(q => q.type === 'writing') || [];
-  const apiKey = localStorage.getItem('gemini_essay_api_key') || import.meta.env.VITE_GEMINI_API_KEY || '';
-
-  let totalEssayPoints = 0;
-  const essayDetails: Record<string, any> = {};
-
-  if (writingQuestions.length > 0 && apiKey) {
-    try {
-      const gradingPromises = writingQuestions.map(async (q) => {
-        const rawAns = (answers as any)[q.number];
-        if (!rawAns) return null;
-
-        // Xác định điểm tối đa cho câu hỏi tự luận này
-        const part = Math.floor(Number(q.number) / 100) || 1;
-        const sectionId = `part${part}`;
-        const section = exam.pointsConfig?.sections?.find(s => s.sectionId === sectionId);
-        const maxPts = section?.pointsPerQuestion || 2;
-
-        try {
-          const result = await gradeEssayWithGemini(
-            q.text,
-            rawAns,
-            maxPts,
-            q.solution || undefined,
-            apiKey
-          );
-          if (result && !result.error) {
-            return { qNum: q.number, score: result.score, feedback: result.feedback };
-          }
-        } catch (e) {
-          console.error(`Lỗi chấm tự động câu ${q.number}:`, e);
-        }
-        return null;
-      });
-
-      const gradedResults = await Promise.all(gradingPromises);
-      gradedResults.forEach((res) => {
-        if (res) {
-          essayDetails[String(res.qNum)] = {
-            score: res.score,
-            feedback: res.feedback
-          };
-          totalEssayPoints += res.score;
-        }
-      });
-
-      if (Object.keys(essayDetails).length > 0) {
-        scoreBreakdown.essay = {
-          total: writingQuestions.length,
-          points: parseFloat(totalEssayPoints.toFixed(2)),
-          details: essayDetails
-        };
-        const newTotal = scoreBreakdown.totalScore + totalEssayPoints;
-        scoreBreakdown.totalScore = parseFloat(newTotal.toFixed(2));
-        
-        const maxScore = exam.pointsConfig?.maxScore || 10;
-        scoreBreakdown.percentage = Math.min(100, Math.max(0, Math.round((scoreBreakdown.totalScore / maxScore) * 100)));
-      }
-    } catch (err) {
-      console.error('Lỗi khi chấm tự luận tự động lúc nộp bài:', err);
-    }
-  }
-
-  // ✅ FIX: Chuẩn hóa answers sang string keys để nhất quán với JSONB
-  const normalizedAnswers: Record<string, string> = {};
-  Object.entries(answers).forEach(([key, val]) => {
-    if (val !== undefined && val !== null) {
-      normalizedAnswers[String(key)] = String(val);
-    }
-  });
-
-  // ✅ FIX ROOT CAUSE: Lưu shuffled_exam (đã rút gọn ~25KB) vào score_breakdown
-  // KHÔNG tải toàn bộ score_breakdown cũ (có thể nặng 4.3MB với phiên mở trước khi tối ưu)
-  // Chỉ lấy đúng attempt_count và history (~50 bytes) để nộp tức thì kể cả mạng 3G/4G yếu.
-  let existingAttemptCount = 1;
-  let existingHistory: any[] = [];
+  submittingIds.add(submissionId);
   try {
-    const { data: existingMeta } = await supabase
-      .from('exam_submissions')
-      .select('attempt_count:score_breakdown->attempt_count, history:score_breakdown->history')
-      .eq('id', submissionId)
-      .maybeSingle();
-    if (existingMeta) {
-      if (typeof (existingMeta as any).attempt_count === 'number') {
-        existingAttemptCount = (existingMeta as any).attempt_count;
+    // Chờ tối đa 3s nếu auto-save đang chạy dở để tránh xung đột row-lock trên Postgres
+    const pendingSave = inFlightSaves.get(submissionId);
+    if (pendingSave) {
+      await Promise.race([
+        pendingSave.catch(() => {}),
+        new Promise((r) => setTimeout(r, 3000))
+      ]);
+    }
+
+    // Chuẩn hóa và tự động nén mọi ảnh tự luận quá lớn (kể cả ảnh đã lưu từ phiên trước)
+    const normalizedRaw = normalizeAnswersMap(answers);
+    let normalizedAnswers = await compressEssayAnswersPayload(normalizedRaw);
+
+    // Chấm điểm tự động các phần trắc nghiệm/trả lời ngắn
+    const scoreBreakdown = calculateScore(normalizedAnswers as any, exam);
+
+    // Tự động chấm câu hỏi tự luận bằng AI nếu có cấu hình API key
+    const writingQuestions = exam.questions?.filter(q => q.type === 'writing') || [];
+    const apiKey = localStorage.getItem('gemini_essay_api_key') || import.meta.env.VITE_GEMINI_API_KEY || '';
+
+    let totalEssayPoints = 0;
+    const essayDetails: Record<string, any> = {};
+
+    if (writingQuestions.length > 0 && apiKey) {
+      try {
+        const gradingPromises = writingQuestions.map(async (q) => {
+          const rawAns = (normalizedAnswers as any)[String(q.number)];
+          if (!rawAns) return null;
+
+          // Xác định điểm tối đa cho câu hỏi tự luận này
+          const part = Math.floor(Number(q.number) / 100) || 1;
+          const sectionId = `part${part}`;
+          const section = exam.pointsConfig?.sections?.find(s => s.sectionId === sectionId);
+          const maxPts = section?.pointsPerQuestion || 2;
+
+          try {
+            const result = await gradeEssayWithGemini(
+              q.text,
+              rawAns,
+              maxPts,
+              q.solution || undefined,
+              apiKey
+            );
+            if (result && !result.error) {
+              return { qNum: q.number, score: result.score, feedback: result.feedback };
+            }
+          } catch (e) {
+            console.error(`Lỗi chấm tự động câu ${q.number}:`, e);
+          }
+          return null;
+        });
+
+        const gradedResults = await Promise.all(gradingPromises);
+        gradedResults.forEach((res) => {
+          if (res) {
+            essayDetails[String(res.qNum)] = {
+              score: res.score,
+              feedback: res.feedback
+            };
+            totalEssayPoints += res.score;
+          }
+        });
+
+        if (Object.keys(essayDetails).length > 0) {
+          scoreBreakdown.essay = {
+            total: writingQuestions.length,
+            points: parseFloat(totalEssayPoints.toFixed(2)),
+            details: essayDetails
+          };
+          const newTotal = scoreBreakdown.totalScore + totalEssayPoints;
+          scoreBreakdown.totalScore = parseFloat(newTotal.toFixed(2));
+          
+          const maxScore = exam.pointsConfig?.maxScore || 10;
+          scoreBreakdown.percentage = Math.min(100, Math.max(0, Math.round((scoreBreakdown.totalScore / maxScore) * 100)));
+        }
+      } catch (err) {
+        console.error('Lỗi khi chấm tự luận tự động lúc nộp bài:', err);
       }
-      if (Array.isArray((existingMeta as any).history)) {
-        existingHistory = (existingMeta as any).history;
+    }
+
+    // ✅ FIX ROOT CAUSE: Lưu shuffled_exam (đã rút gọn ~25KB) vào score_breakdown
+    // KHÔNG tải toàn bộ score_breakdown cũ (có thể nặng 4.3MB với phiên mở trước khi tối ưu)
+    // Chỉ lấy đúng attempt_count và history (~50 bytes) để nộp tức thì kể cả mạng 3G/4G yếu.
+    let existingAttemptCount = 1;
+    let existingHistory: any[] = [];
+    try {
+      const { data: existingMeta } = await supabase
+        .from('exam_submissions')
+        .select('attempt_count:score_breakdown->attempt_count, history:score_breakdown->history')
+        .eq('id', submissionId)
+        .maybeSingle();
+      if (existingMeta) {
+        if (typeof (existingMeta as any).attempt_count === 'number') {
+          existingAttemptCount = (existingMeta as any).attempt_count;
+        }
+        if (Array.isArray((existingMeta as any).history)) {
+          existingHistory = (existingMeta as any).history;
+        }
+      }
+    } catch (metaErr) {
+      console.warn('Skip reading existing meta, using defaults:', metaErr);
+    }
+
+    // ✅ Đảm bảo shuffled_exam luôn ở định dạng tối ưu siêu nhẹ (~25KB)
+    const examForStorage = stripImagesFromExam(exam);
+
+    const fullBreakdown = {
+      ...scoreBreakdown,
+      shuffled_exam: examForStorage, // ← học sinh thấy đề nào, lưu đề đó (đã tối ưu dung lượng)
+      attempt_count: existingAttemptCount,
+      history: existingHistory
+    };
+
+    // ✅ FIX: Convert Date/Object → string để tránh Supabase JSONB serialization treo
+    const safeWarnings = (metrics.tabSwitchWarnings || []).map((d: any) =>
+      d instanceof Date ? d.toISOString() : String(d)
+    );
+
+    const metaPayload = {
+      status: 'submitted',
+      submitted_at: new Date().toISOString(),
+      tab_switches: metrics.tabSwitchCount,
+      tab_switch_warnings: safeWarnings,
+      duration: metrics.duration,
+      score: scoreBreakdown.totalScore,
+      score_breakdown: fullBreakdown   // ← bao gồm cả shuffled_exam (~25KB)
+    };
+
+    const lightweightSelect = 'id, status, score, submitted_at, duration, tab_switches';
+
+    // ✅ Tự động thử lại nếu gặp lỗi mạng hoặc statement timeout (tách nhỏ statement khi cần)
+    let lastError: any = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const payload = {
+        answers: normalizedAnswers,
+        ...metaPayload
+      };
+
+      const { data, error } = await supabase
+        .from('exam_submissions')
+        .update(payload)
+        .eq('id', submissionId)
+        .select(lightweightSelect)
+        .single();
+
+      if (!error && data) {
+        return { ...data, ...payload, id: data.id || submissionId };
+      }
+
+      lastError = error;
+      console.warn(`submitExam DB attempt ${attempt + 1} error:`, JSON.stringify(error));
+
+      if (attempt === 0) {
+        if (isStatementTimeoutError(error)) {
+          // Nén mạnh hơn và tách riêng update answers vs metadata để tránh timeout Postgres
+          normalizedAnswers = await compressEssayAnswersPayload(normalizedAnswers, {
+            maxDimension: 960,
+            quality: 0.6,
+            minSizeToCompress: 120_000
+          });
+          const { error: ansErr } = await supabase
+            .from('exam_submissions')
+            .update({ answers: normalizedAnswers })
+            .eq('id', submissionId);
+
+          if (!ansErr) {
+            const { data: metaData, error: metaErr } = await supabase
+              .from('exam_submissions')
+              .update(metaPayload)
+              .eq('id', submissionId)
+              .select(lightweightSelect)
+              .single();
+
+            if (!metaErr && metaData) {
+              return { ...metaData, answers: normalizedAnswers, ...metaPayload, id: metaData.id || submissionId };
+            }
+            lastError = metaErr;
+          } else {
+            lastError = ansErr;
+          }
+        }
+        await new Promise((r) => setTimeout(r, 1000));
       }
     }
-  } catch (metaErr) {
-    console.warn('Skip reading existing meta, using defaults:', metaErr);
+
+    console.error('submitExam DB error:', JSON.stringify(lastError));
+    throw lastError;
+  } finally {
+    submittingIds.delete(submissionId);
   }
-
-  // ✅ Đảm bảo shuffled_exam luôn ở định dạng tối ưu siêu nhẹ (~25KB)
-  const examForStorage = stripImagesFromExam(exam);
-
-  const fullBreakdown = {
-    ...scoreBreakdown,
-    shuffled_exam: examForStorage, // ← học sinh thấy đề nào, lưu đề đó (đã tối ưu dung lượng)
-    attempt_count: existingAttemptCount,
-    history: existingHistory
-  };
-
-  // ✅ FIX: Convert Date/Object → string để tránh Supabase JSONB serialization treo
-  const safeWarnings = (metrics.tabSwitchWarnings || []).map((d: any) =>
-    d instanceof Date ? d.toISOString() : String(d)
-  );
-
-  const payload = {
-    answers: normalizedAnswers,
-    status: 'submitted',
-    submitted_at: new Date().toISOString(),
-    tab_switches: metrics.tabSwitchCount,
-    tab_switch_warnings: safeWarnings,
-    duration: metrics.duration,
-    score: scoreBreakdown.totalScore,
-    score_breakdown: fullBreakdown   // ← bao gồm cả shuffled_exam (~25KB)
-  };
-
-  // ✅ Tự động thử lại 1 lần nếu gặp lỗi mạng chập chờn
-  let lastError: any = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const { data, error } = await supabase
-      .from('exam_submissions')
-      .update(payload)
-      .eq('id', submissionId)
-      .select()
-      .single();
-
-    if (!error && data) {
-      return data;
-    }
-    lastError = error;
-    console.warn(`submitExam DB attempt ${attempt + 1} error:`, JSON.stringify(error));
-    if (attempt === 0) {
-      await new Promise((r) => setTimeout(r, 1500));
-    }
-  }
-
-  console.error('submitExam DB error:', JSON.stringify(lastError));
-  throw lastError;
 };
 
 export const saveAnswersProgress = async (
   submissionId: string,
   answers: Record<number, string>
 ) => {
-  const normalizedAnswers: Record<string, string> = {};
-  Object.entries(answers).forEach(([key, val]) => {
-    if (val !== undefined && val !== null) {
-      normalizedAnswers[String(key)] = String(val);
+  if (!submissionId || submittingIds.has(submissionId) || inFlightSaves.has(submissionId)) {
+    return;
+  }
+
+  const runSave = (async () => {
+    const normalizedAnswers = await compressEssayAnswersPayload(normalizeAnswersMap(answers));
+    const serialized = JSON.stringify(normalizedAnswers);
+    if (lastSavedAnswersHash.get(submissionId) === serialized) {
+      return;
     }
-  });
 
-  const { error } = await supabase
-    .from('exam_submissions')
-    .update({
-      answers: normalizedAnswers
-    })
-    .eq('id', submissionId);
+    const { error } = await supabase
+      .from('exam_submissions')
+      .update({
+        answers: normalizedAnswers
+      })
+      .eq('id', submissionId);
 
-  if (error) {
-    console.error('saveAnswersProgress DB error:', error);
-    throw error;
+    if (error) {
+      console.error('saveAnswersProgress DB error:', error);
+      throw error;
+    }
+    lastSavedAnswersHash.set(submissionId, serialized);
+  })();
+
+  inFlightSaves.set(submissionId, runSave);
+  try {
+    await runSave;
+  } finally {
+    if (inFlightSaves.get(submissionId) === runSave) {
+      inFlightSaves.delete(submissionId);
+    }
   }
 };
 

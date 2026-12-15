@@ -3,7 +3,203 @@
 
 export interface EssayAnswerData {
   text: string;
-  images: { data: string; type: string }[];
+  images: { data: string; type: string; name?: string }[];
+}
+
+const DEFAULT_MAX_IMAGE_DIMENSION = 1280;
+const DEFAULT_JPEG_QUALITY = 0.72;
+const OVERSIZED_BASE64_THRESHOLD = 300_000; // ~225 KB binary
+
+function readFileAsRawBase64(file: File): Promise<{ data: string; type: string; name?: string }> {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () =>
+      res({
+        data: (r.result as string).split(',')[1] || '',
+        type: file.type || 'image/jpeg',
+        name: file.name,
+      });
+    r.onerror = rej;
+    r.readAsDataURL(file);
+  });
+}
+
+function compressImageElementToJpegBase64(
+  img: HTMLImageElement,
+  maxDimension: number,
+  quality: number
+): string | null {
+  let { width, height } = img;
+  if (!width || !height) return null;
+
+  const largestSide = Math.max(width, height);
+  if (largestSide > maxDimension) {
+    const scale = maxDimension / largestSide;
+    width = Math.max(1, Math.round(width * scale));
+    height = Math.max(1, Math.round(height * scale));
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, width, height);
+  ctx.drawImage(img, 0, 0, width, height);
+
+  const dataUrl = canvas.toDataURL('image/jpeg', quality);
+  return dataUrl.split(',')[1] || null;
+}
+
+/**
+ * Nén và thu nhỏ ảnh bài làm tự luận trước khi lưu base64 vào DB
+ * (giảm từ 2-5 MB/ảnh xuống ~80-180 KB, tránh lỗi Postgres statement timeout khi nộp bài).
+ */
+export async function compressImageFileToBase64(
+  file: File,
+  maxDimension = DEFAULT_MAX_IMAGE_DIMENSION,
+  quality = DEFAULT_JPEG_QUALITY
+): Promise<{ data: string; type: string; name?: string }> {
+  if (typeof document === 'undefined' || typeof URL === 'undefined') {
+    return readFileAsRawBase64(file);
+  }
+
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
+
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      try {
+        const compressed = compressImageElementToJpegBase64(img, maxDimension, quality);
+        if (compressed) {
+          resolve({ data: compressed, type: 'image/jpeg', name: file.name });
+          return;
+        }
+      } catch (err) {
+        console.warn('Không nén được ảnh qua Canvas, dùng file gốc:', err);
+      }
+      readFileAsRawBase64(file).then(resolve).catch(reject);
+    };
+
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      readFileAsRawBase64(file).then(resolve).catch(reject);
+    };
+
+    img.src = objectUrl;
+  });
+}
+
+/**
+ * Nén lại ảnh base64 quá lớn (hữu ích cho bài đang làm dở đã lưu ảnh gốc trước đó).
+ */
+export async function compressBase64Image(
+  base64: string,
+  mimeType = 'image/jpeg',
+  maxDimension = DEFAULT_MAX_IMAGE_DIMENSION,
+  quality = DEFAULT_JPEG_QUALITY,
+  minSizeToCompress = OVERSIZED_BASE64_THRESHOLD
+): Promise<{ data: string; type: string }> {
+  if (
+    typeof document === 'undefined' ||
+    !base64 ||
+    base64.length <= minSizeToCompress
+  ) {
+    return { data: base64, type: mimeType || 'image/jpeg' };
+  }
+
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const compressed = compressImageElementToJpegBase64(img, maxDimension, quality);
+        if (compressed && compressed.length < base64.length) {
+          resolve({ data: compressed, type: 'image/jpeg' });
+          return;
+        }
+      } catch (err) {
+        console.warn('Không nén lại được base64 ảnh:', err);
+      }
+      resolve({ data: base64, type: mimeType || 'image/jpeg' });
+    };
+    img.onerror = () => resolve({ data: base64, type: mimeType || 'image/jpeg' });
+    img.src = base64.startsWith('data:') ? base64 : `data:${mimeType || 'image/jpeg'};base64,${base64}`;
+  });
+}
+
+/**
+ * Rà soát toàn bộ answers, tự động nén các ảnh tự luận có kích thước quá lớn.
+ */
+export async function compressEssayAnswersPayload(
+  answers: Record<string, string>,
+  options?: {
+    maxDimension?: number;
+    quality?: number;
+    minSizeToCompress?: number;
+  }
+): Promise<Record<string, string>> {
+  const maxDimension = options?.maxDimension ?? DEFAULT_MAX_IMAGE_DIMENSION;
+  const quality = options?.quality ?? DEFAULT_JPEG_QUALITY;
+  const minSizeToCompress = options?.minSizeToCompress ?? OVERSIZED_BASE64_THRESHOLD;
+
+  const entries = await Promise.all(
+    Object.entries(answers).map(async ([key, rawVal]) => {
+      if (
+        typeof rawVal !== 'string' ||
+        !rawVal.startsWith('{') ||
+        !rawVal.includes('"images"')
+      ) {
+        return [key, rawVal] as const;
+      }
+
+      try {
+        const parsed = JSON.parse(rawVal);
+        if (!parsed || !Array.isArray(parsed.images) || parsed.images.length === 0) {
+          return [key, rawVal] as const;
+        }
+
+        const hasOversized = parsed.images.some(
+          (img: any) => typeof img?.data === 'string' && img.data.length > minSizeToCompress
+        );
+        if (!hasOversized) {
+          return [key, rawVal] as const;
+        }
+
+        const compressedImages = await Promise.all(
+          parsed.images.map(async (img: any) => {
+            if (!img || typeof img.data !== 'string') return img;
+            const res = await compressBase64Image(
+              img.data,
+              img.type || 'image/jpeg',
+              maxDimension,
+              quality,
+              minSizeToCompress
+            );
+            return {
+              ...img,
+              data: res.data,
+              type: res.type,
+            };
+          })
+        );
+
+        return [
+          key,
+          JSON.stringify({
+            ...parsed,
+            images: compressedImages,
+          }),
+        ] as const;
+      } catch {
+        return [key, rawVal] as const;
+      }
+    })
+  );
+
+  return Object.fromEntries(entries);
 }
 
 export interface EssayStepResult {
