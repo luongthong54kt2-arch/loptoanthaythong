@@ -488,41 +488,28 @@ export default function ExamRoomsMgmt() {
                           </span>
                           
                           <div className="min-w-0 flex-1">
-                            <h4 className="font-bold text-gray-800 text-base leading-snug truncate" title={room.exams?.title}>
+                            <h4 className="font-bold text-gray-800 text-base leading-snug line-clamp-2" title={room.exams?.title}>
                               {room.exams?.title || '—'}
                             </h4>
-                            <p className="text-xs text-gray-400 font-bold mt-1 flex flex-wrap items-center gap-2">
+                            <div className="text-xs text-gray-400 font-bold mt-1.5 flex flex-wrap items-center gap-2">
                               <span>Lớp học: <span className="text-gray-500 font-medium">{(room.classes as any)?.class_name || (room.classes as any)?.name || 'Tất cả'}</span></span>
+                              {releaseInfo && (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-700 bg-blue-50/80 border border-blue-200/70 px-2 py-0.5 rounded-full">
+                                  <Calendar className="w-3 h-3 text-blue-600 shrink-0" />
+                                  <span>Ngày ra đề: {releaseInfo.weekday}, {releaseInfo.date}</span>
+                                  <span className="text-blue-500 font-semibold">• {releaseInfo.time}</span>
+                                </span>
+                              )}
                               {room.settings?.varyNumbersOnRetry && (
                                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
                                   🎲 Đổi số liệu khi thi lại
                                 </span>
                               )}
-                            </p>
+                            </div>
                           </div>
                         </div>
 
-                        {/* Middle: Release Date & Stats */}
-                        <div className="hidden md:flex shrink-0 pl-4 border-l border-slate-200">
-                          <div className="flex flex-col items-start min-w-[140px] gap-0.5 bg-blue-50/80 border border-blue-200/70 rounded-xl px-3 py-1.5">
-                            <span className="text-[10px] text-blue-600 font-bold uppercase tracking-wider flex items-center gap-1">
-                              <Calendar className="w-3 h-3 text-blue-600" /> Ngày ra đề
-                            </span>
-                            {releaseInfo ? (
-                              <div className="flex flex-col leading-tight">
-                                <span className="text-xs font-extrabold text-blue-700">
-                                  {releaseInfo.weekday}, {releaseInfo.date}
-                                </span>
-                                <span className="text-[11px] font-semibold text-blue-500">
-                                  Lúc {releaseInfo.time}
-                                </span>
-                              </div>
-                            ) : (
-                              <span className="text-xs text-blue-400 font-semibold">—</span>
-                            )}
-                          </div>
-                        </div>
-
+                        {/* Middle: Stats */}
                         <div className="flex-col items-start shrink-0 min-w-[100px] gap-0.5 pl-4 border-l border-slate-200 hidden md:flex">
                           <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">Đã làm bài</span>
                           <div className="flex items-baseline gap-1 font-extrabold">
@@ -538,14 +525,8 @@ export default function ExamRoomsMgmt() {
                         
                         {/* Right: Time, Status, and Actions */}
                         <div className="flex items-center justify-between md:justify-end gap-5 shrink-0 pt-3 md:pt-0 border-t md:border-t-0 border-slate-100">
-                          {/* Mobile view of release date & stats */}
+                          {/* Mobile view of stats */}
                           <div className="flex flex-wrap items-center gap-1.5 md:hidden">
-                            {releaseInfo && (
-                              <span className="text-[11px] font-bold text-blue-700 bg-blue-50 border border-blue-200/70 px-2 py-1 rounded-xl flex items-center gap-1">
-                                <Calendar className="w-3 h-3 text-blue-600" />
-                                {releaseInfo.weekday}, {releaseInfo.date} ({releaseInfo.time})
-                              </span>
-                            )}
                             <span className="text-[11px] font-bold text-gray-500 bg-slate-50 border border-slate-200/50 px-2 py-1 rounded-xl">
                               Đã nộp: {submittedCount}/{totalStudents}
                             </span>
