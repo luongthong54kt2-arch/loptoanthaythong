@@ -72,7 +72,7 @@ const ResultView: React.FC<ResultViewProps> = ({
   const maxScore = exam?.pointsConfig?.maxScore || 10;
 
   return (
-    <div className="min-h-screen" style={{ background: 'linear-gradient(135deg, #f0fdfa 0%, #ccfbf1 100%)' }}>
+    <div className="min-h-screen pb-28 sm:pb-24" style={{ background: 'linear-gradient(135deg, #f0fdfa 0%, #ccfbf1 100%)' }}>
       {submission.percentage >= 80 && (
         <style>{`
           @keyframes confetti {
@@ -93,16 +93,16 @@ const ResultView: React.FC<ResultViewProps> = ({
       )}
 
       {/* Header */}
-      <div className="text-white p-6" style={{ background: 'linear-gradient(135deg, #0d9488 0%, #115e59 100%)' }}>
+      <div className="text-white p-4 sm:p-6" style={{ background: 'linear-gradient(135deg, #0d9488 0%, #115e59 100%)' }}>
         <div className="max-w-4xl mx-auto text-center">
-          <h1 className="text-3xl font-bold mb-2">🎉 Đã nộp bài thành công!</h1>
-          <p className="text-teal-100">{room.examTitle}</p>
+          <h1 className="text-2xl sm:text-3xl font-bold mb-2">🎉 Đã nộp bài thành công!</h1>
+          <p className="text-teal-100 text-sm sm:text-base">{room.examTitle}</p>
         </div>
       </div>
 
-      <div className="max-w-4xl mx-auto p-6">
+      <div className="max-w-4xl mx-auto p-3 sm:p-6">
         {/* Điểm + Xếp loại */}
-        <div className="bg-white rounded-3xl shadow-2xl p-8 mb-8">
+        <div className="bg-white rounded-3xl shadow-2xl p-5 sm:p-8 mb-6 sm:mb-8">
           <div className="text-center mb-6">
             <div className={`w-32 h-32 ${gradeInfo.bg} border-4 ${gradeInfo.border} rounded-full flex items-center justify-center mx-auto mb-4 shadow-lg`}>
               <div>
@@ -209,21 +209,23 @@ const ResultView: React.FC<ResultViewProps> = ({
 
           {/* Info */}
           <div className="bg-gray-50 rounded-2xl p-4 mb-6 text-sm">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="flex gap-2">
                 <span className="text-gray-400">👤 Họ tên:</span>
-                <span className="font-semibold text-gray-700">{submission.student.name}</span>
+                <span className="font-semibold text-gray-700">{submission.student?.name || (submission.student as any)?.full_name || 'Học sinh'}</span>
               </div>
-              {submission.student.className && (
+              {submission.student?.className && (
                 <div className="flex gap-2">
                   <span className="text-gray-400">🏫 Lớp:</span>
                   <span className="font-semibold text-gray-700">{submission.student.className}</span>
                 </div>
               )}
-              <div className="flex gap-2">
-                <span className="text-gray-400">🔑 Mã phòng:</span>
-                <span className="font-mono font-bold text-teal-600">{submission.roomCode}</span>
-              </div>
+              {(submission.roomCode || (room as any)?.code) && (
+                <div className="flex gap-2">
+                  <span className="text-gray-400">🔑 Mã phòng:</span>
+                  <span className="font-mono font-bold text-teal-600">{submission.roomCode || (room as any)?.code}</span>
+                </div>
+              )}
               <div className="flex gap-2">
                 <span className="text-gray-400">⏱ Thời gian:</span>
                 <span className="font-semibold text-gray-700">{formatDuration(submission.duration || 0)}</span>
@@ -231,12 +233,12 @@ const ResultView: React.FC<ResultViewProps> = ({
             </div>
           </div>
 
-          <div className="flex gap-4 justify-center">
-            <button onClick={onExit} className="px-8 py-3 rounded-xl font-semibold text-teal-600 border-2 border-teal-300 hover:bg-teal-50 transition">
+          <div className="flex flex-wrap gap-3 sm:gap-4 justify-center">
+            <button onClick={onExit} className="px-6 sm:px-8 py-3 rounded-xl font-semibold text-teal-600 border-2 border-teal-300 hover:bg-teal-50 transition">
               ← Về trang chủ
             </button>
             {onRetry && (
-              <button onClick={onRetry} className="px-8 py-3 rounded-xl font-bold text-white transition" style={{ background: 'linear-gradient(135deg, #f97316 0%, #ea580c 100%)' }}>
+              <button onClick={onRetry} className="px-6 sm:px-8 py-3 rounded-xl font-bold text-white transition" style={{ background: 'linear-gradient(135deg, #f97316 0%, #ea580c 100%)' }}>
                 🔄 Làm lại
               </button>
             )}
@@ -259,8 +261,8 @@ const ResultView: React.FC<ResultViewProps> = ({
 
         {/* Xem lại bài làm */}
         {exam && (
-          <div className="bg-white rounded-2xl shadow-lg overflow-hidden">
-            <div className="p-4 text-white font-bold" style={{ background: 'linear-gradient(135deg, #f97316 0%, #c2410c 100%)' }}>
+          <div className="bg-white rounded-2xl shadow-lg overflow-x-clip">
+            <div className="p-4 text-white font-bold rounded-t-2xl" style={{ background: 'linear-gradient(135deg, #f97316 0%, #c2410c 100%)' }}>
               📋 Xem lại bài làm
             </div>
 
@@ -350,22 +352,22 @@ const MultipleChoiceReview: React.FC<{
       : 'bg-red-50 border-l-4 border-red-400';
 
   return (
-    <div className={`p-5 ${statusColor}`}>
-      <div className="flex items-start gap-3">
+    <div className={`p-3.5 sm:p-5 ${statusColor}`}>
+      <div className="flex flex-col sm:flex-row items-start gap-2.5 sm:gap-3">
         <div className={`w-8 h-8 rounded-full flex items-center justify-center font-black text-sm text-white flex-shrink-0 ${
           isUnanswered ? 'bg-slate-400' : isCorrect ? 'bg-emerald-500' : 'bg-red-500'
         }`}>
           {question.number % 100}
         </div>
-        <div className="flex-1 min-w-0">
-          <div className="text-gray-800 mb-3 text-[15px] leading-relaxed">
+        <div className="flex-1 min-w-0 w-full">
+          <div className="exam-question-content overflow-x-auto text-gray-800 mb-3 text-[15px] leading-relaxed">
             <MathText html={question.text || ''} block />
           </div>
 
           {question.images?.length > 0 && (
             <div className="my-2 flex flex-wrap gap-2">
               {question.images.map((img: any, idx: number) => (
-                <img key={idx} src={img.base64 ? `data:${img.contentType || 'image/png'};base64,${img.base64}` : ''} alt={`Hình ${idx + 1}`} className="max-h-32 rounded border block" />
+                <img key={idx} src={img.base64 ? `data:${img.contentType || 'image/png'};base64,${img.base64}` : ''} alt={`Hình ${idx + 1}`} className="max-w-full max-h-48 sm:max-h-32 rounded border block" />
               ))}
             </div>
           )}
@@ -388,7 +390,7 @@ const MultipleChoiceReview: React.FC<{
                 }
 
                 return (
-                  <div key={optLetter || idx} className={`flex items-center gap-2 p-2.5 rounded-xl border-2 text-sm ${optClass}`}>
+                  <div key={optLetter || idx} className={`flex items-center gap-2 p-2.5 rounded-xl border-2 text-sm min-w-0 ${optClass}`}>
                     <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 ${
                       isUserAnswer
                         ? isCorrect ? 'bg-emerald-500 text-white' : 'bg-red-500 text-white'
@@ -396,9 +398,9 @@ const MultipleChoiceReview: React.FC<{
                     }`}>
                       {optLetter}
                     </span>
-                    <span className="flex-1"><MathText html={optText} /></span>
-                    {isUserAnswer && isCorrect && <span className="text-emerald-600 font-bold">✔</span>}
-                    {isUserAnswer && !isCorrect && <span className="text-red-500 font-bold">✖</span>}
+                    <span className="flex-1 min-w-0 overflow-x-auto"><MathText html={optText} /></span>
+                    {isUserAnswer && isCorrect && <span className="text-emerald-600 font-bold shrink-0">✔</span>}
+                    {isUserAnswer && !isCorrect && <span className="text-red-500 font-bold shrink-0">✖</span>}
                   </div>
                 );
               })}
@@ -422,9 +424,11 @@ const MultipleChoiceReview: React.FC<{
           </div>
 
           {showExplanations && question.solution && (
-            <div className="mt-3 p-3 bg-blue-50 border-l-4 border-blue-400 rounded-r-xl">
+            <div className="mt-3 p-3 bg-blue-50 border-l-4 border-blue-400 rounded-r-xl min-w-0 w-full">
               <span className="text-blue-700 font-bold text-sm">💡 Lời giải: </span>
-              <div className="text-sm text-gray-700 mt-1"><MathText html={syncMCQSolutionLetter(question.solution, correctAnswer)} block /></div>
+              <div className="solution-content text-sm text-gray-700 mt-1.5 leading-relaxed overflow-x-auto max-w-full pb-1">
+                <MathText html={syncMCQSolutionLetter(question.solution, correctAnswer)} block />
+              </div>
             </div>
           )}
         </div>
@@ -498,15 +502,15 @@ const TrueFalseReview: React.FC<{
       : 'bg-red-50 border-l-4 border-red-400';
 
   return (
-    <div className={`p-5 ${statusBg}`}>
-      <div className="flex items-start gap-3">
+    <div className={`p-3.5 sm:p-5 ${statusBg}`}>
+      <div className="flex flex-col sm:flex-row items-start gap-2.5 sm:gap-3">
         <div className={`w-8 h-8 rounded-full flex items-center justify-center font-black text-sm text-white flex-shrink-0 ${
           allCorrect ? 'bg-emerald-500' : partialCorrect ? 'bg-yellow-500' : 'bg-red-500'
         }`}>
           {question.number % 100}
         </div>
-        <div className="flex-1 min-w-0">
-          <div className="text-gray-800 mb-2 text-[15px] leading-relaxed">
+        <div className="flex-1 min-w-0 w-full">
+          <div className="exam-question-content overflow-x-auto text-gray-800 mb-2 text-[15px] leading-relaxed">
             <MathText html={question.text || ''} block />
           </div>
 
@@ -532,77 +536,141 @@ const TrueFalseReview: React.FC<{
           {question.images?.length > 0 && (
             <div className="my-2 flex flex-wrap gap-2">
               {question.images.map((img: any, idx: number) => (
-                <img key={idx} src={img.base64 ? `data:${img.contentType || 'image/png'};base64,${img.base64}` : ''} alt={`Hình ${idx + 1}`} className="max-h-32 rounded border block" />
+                <img key={idx} src={img.base64 ? `data:${img.contentType || 'image/png'};base64,${img.base64}` : ''} alt={`Hình ${idx + 1}`} className="max-w-full max-h-48 sm:max-h-32 rounded border block" />
               ))}
             </div>
           )}
 
-          {/* ✅ Bảng đúng/sai – dùng displayOptions, correctMap, userAnswers đã fix */}
+          {/* ✅ Bảng đúng/sai – tối ưu riêng cho điện thoại để không bao giờ bị ép chữ/che cột */}
           {displayOptions.length > 0 && (
-            <div className="rounded-xl border-2 border-teal-200 overflow-hidden shadow-sm">
-              <div className="grid bg-teal-600 text-white text-xs font-bold"
-                   style={{ gridTemplateColumns: showCorrectAnswers ? '1fr 60px 60px 60px' : '1fr 60px 60px' }}>
-                <div className="px-4 py-2.5">Mệnh đề</div>
-                <div className="py-2.5 text-center">Bạn chọn</div>
-                {showCorrectAnswers && <div className="py-2.5 text-center bg-teal-700">Đáp án</div>}
-                <div className="py-2.5 text-center bg-teal-800">Kết quả</div>
-              </div>
-              <div className="divide-y divide-teal-100">
+            <>
+              {/* Mobile card layout (< 640px) */}
+              <div className="sm:hidden space-y-2.5">
                 {displayOptions.map((opt: any, idx: number) => {
                   const key = String(opt?.letter ?? String.fromCharCode(97 + idx)).trim().toLowerCase();
                   const optText = typeof opt === 'string' ? opt : (opt?.text || key);
                   const shouldBeTrue = correctMap[key] ?? false;
                   const userVal = userAnswers[key];
-                  const isCorrectStatement = userVal 
+                  const isCorrectStatement = userVal
                     ? ((userVal === 'T' && shouldBeTrue) || (userVal === 'F' && !shouldBeTrue))
                     : null;
 
                   return (
-                    <div key={key || idx} className="grid items-center text-sm"
-                         style={{ 
-                           gridTemplateColumns: showCorrectAnswers ? '1fr 60px 60px 60px' : '1fr 60px 60px',
-                           backgroundColor: isCorrectStatement !== null ? (isCorrectStatement ? '#f0fdf4' : '#fef2f2') : '#ffffff'
-                         }}>
-                      <div className="px-4 py-3 flex gap-2 items-start">
-                        <span className="w-6 h-6 rounded-full bg-teal-100 text-teal-700 flex items-center justify-center text-xs font-black flex-shrink-0">
+                    <div
+                      key={key || idx}
+                      className="rounded-xl border-2 border-teal-200 overflow-hidden shadow-sm"
+                      style={{
+                        backgroundColor: isCorrectStatement !== null ? (isCorrectStatement ? '#f0fdf4' : '#fef2f2') : '#ffffff'
+                      }}
+                    >
+                      <div className="p-3 flex gap-2 items-start min-w-0">
+                        <span className="w-6 h-6 rounded-full bg-teal-100 text-teal-700 flex items-center justify-center text-xs font-black flex-shrink-0 mt-0.5">
                           {key}
                         </span>
-                        <div className="flex-1"><MathText html={optText} /></div>
-                      </div>
-                      <div className="text-center py-3">
-                        <span className={`px-2 py-0.5 rounded text-xs font-bold ${
-                          userVal === 'T' ? 'bg-blue-100 text-blue-700'
-                          : userVal === 'F' ? 'bg-orange-100 text-orange-700'
-                          : 'bg-gray-100 text-gray-400'
-                        }`}>
-                          {userVal === 'T' ? 'Đ' : userVal === 'F' ? 'S' : '—'}
-                        </span>
-                      </div>
-                      {showCorrectAnswers && (
-                        <div className="text-center py-3 bg-teal-50/30">
-                          <span className={`px-2 py-0.5 rounded text-xs font-bold ${shouldBeTrue ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-600'}`}>
-                            {shouldBeTrue ? 'Đ' : 'S'}
-                          </span>
+                        <div className="flex-1 min-w-0 overflow-x-auto text-sm text-gray-800 leading-relaxed">
+                          <MathText html={optText} />
                         </div>
-                      )}
-                      <div className="text-center py-3 bg-teal-50/10">
-                        {isCorrectStatement !== null
-                          ? isCorrectStatement
-                            ? <span className="text-emerald-600 font-bold text-base">✔</span>
-                            : <span className="text-red-500 font-bold text-base">✖</span>
-                          : <span className="text-gray-400">—</span>}
+                      </div>
+                      <div className="px-3 py-2 bg-white/80 border-t border-teal-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-gray-500 font-semibold">Bạn chọn:</span>
+                          <span className={`px-2 py-0.5 rounded font-bold ${
+                            userVal === 'T' ? 'bg-blue-100 text-blue-700'
+                            : userVal === 'F' ? 'bg-orange-100 text-orange-700'
+                            : 'bg-gray-100 text-gray-400'
+                          }`}>
+                            {userVal === 'T' ? 'Đúng (Đ)' : userVal === 'F' ? 'Sai (S)' : 'Bỏ trống'}
+                          </span>
+                          {showCorrectAnswers && (
+                            <>
+                              <span className="text-gray-500 font-semibold ml-1">Đáp án:</span>
+                              <span className={`px-2 py-0.5 rounded font-bold ${shouldBeTrue ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-600'}`}>
+                                {shouldBeTrue ? 'Đ' : 'S'}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                        <span className="font-bold text-sm">
+                          {isCorrectStatement !== null
+                            ? isCorrectStatement
+                              ? <span className="text-emerald-600">✔ Đúng</span>
+                              : <span className="text-red-500">✖ Sai</span>
+                            : <span className="text-gray-400">—</span>}
+                        </span>
                       </div>
                     </div>
                   );
                 })}
               </div>
-            </div>
+
+              {/* Desktop table layout (>= 640px) */}
+              <div className="hidden sm:block rounded-xl border-2 border-teal-200 overflow-x-auto shadow-sm">
+                <div className="grid bg-teal-600 text-white text-xs font-bold"
+                     style={{ gridTemplateColumns: showCorrectAnswers ? 'minmax(0, 1fr) 72px 72px 72px' : 'minmax(0, 1fr) 72px 72px' }}>
+                  <div className="px-4 py-2.5">Mệnh đề</div>
+                  <div className="py-2.5 text-center">Bạn chọn</div>
+                  {showCorrectAnswers && <div className="py-2.5 text-center bg-teal-700">Đáp án</div>}
+                  <div className="py-2.5 text-center bg-teal-800">Kết quả</div>
+                </div>
+                <div className="divide-y divide-teal-100">
+                  {displayOptions.map((opt: any, idx: number) => {
+                    const key = String(opt?.letter ?? String.fromCharCode(97 + idx)).trim().toLowerCase();
+                    const optText = typeof opt === 'string' ? opt : (opt?.text || key);
+                    const shouldBeTrue = correctMap[key] ?? false;
+                    const userVal = userAnswers[key];
+                    const isCorrectStatement = userVal 
+                      ? ((userVal === 'T' && shouldBeTrue) || (userVal === 'F' && !shouldBeTrue))
+                      : null;
+
+                    return (
+                      <div key={key || idx} className="grid items-center text-sm"
+                           style={{ 
+                             gridTemplateColumns: showCorrectAnswers ? 'minmax(0, 1fr) 72px 72px 72px' : 'minmax(0, 1fr) 72px 72px',
+                             backgroundColor: isCorrectStatement !== null ? (isCorrectStatement ? '#f0fdf4' : '#fef2f2') : '#ffffff'
+                           }}>
+                        <div className="px-4 py-3 flex gap-2 items-start min-w-0">
+                          <span className="w-6 h-6 rounded-full bg-teal-100 text-teal-700 flex items-center justify-center text-xs font-black flex-shrink-0">
+                            {key}
+                          </span>
+                          <div className="flex-1 min-w-0 overflow-x-auto"><MathText html={optText} /></div>
+                        </div>
+                        <div className="text-center py-3">
+                          <span className={`px-2 py-0.5 rounded text-xs font-bold ${
+                            userVal === 'T' ? 'bg-blue-100 text-blue-700'
+                            : userVal === 'F' ? 'bg-orange-100 text-orange-700'
+                            : 'bg-gray-100 text-gray-400'
+                          }`}>
+                            {userVal === 'T' ? 'Đ' : userVal === 'F' ? 'S' : '—'}
+                          </span>
+                        </div>
+                        {showCorrectAnswers && (
+                          <div className="text-center py-3 bg-teal-50/30">
+                            <span className={`px-2 py-0.5 rounded text-xs font-bold ${shouldBeTrue ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-600'}`}>
+                              {shouldBeTrue ? 'Đ' : 'S'}
+                            </span>
+                          </div>
+                        )}
+                        <div className="text-center py-3 bg-teal-50/10">
+                          {isCorrectStatement !== null
+                            ? isCorrectStatement
+                              ? <span className="text-emerald-600 font-bold text-base">✔</span>
+                              : <span className="text-red-500 font-bold text-base">✖</span>
+                            : <span className="text-gray-400">—</span>}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
           )}
 
           {showExplanations && question.solution && (
-            <div className="mt-3 p-3 bg-blue-50 border-l-4 border-blue-400 rounded-r-xl">
+            <div className="mt-3 p-3 bg-blue-50 border-l-4 border-blue-400 rounded-r-xl min-w-0 w-full">
               <span className="text-blue-700 font-bold text-sm">💡 Lời giải: </span>
-              <div className="text-sm text-gray-700 mt-1"><MathText html={question.solution} block /></div>
+              <div className="solution-content text-sm text-gray-700 mt-1.5 leading-relaxed overflow-x-auto max-w-full pb-1">
+                <MathText html={question.solution} block />
+              </div>
             </div>
           )}
         </div>
@@ -631,15 +699,15 @@ const ShortAnswerReview: React.FC<{
       : 'bg-red-50 border-l-4 border-red-400';
 
   return (
-    <div className={`p-5 ${statusBg}`}>
-      <div className="flex items-start gap-3">
+    <div className={`p-3.5 sm:p-5 ${statusBg}`}>
+      <div className="flex flex-col sm:flex-row items-start gap-2.5 sm:gap-3">
         <div className={`w-8 h-8 rounded-full flex items-center justify-center font-black text-sm text-white flex-shrink-0 ${
           isUnanswered ? 'bg-slate-400' : isCorrect ? 'bg-emerald-500' : 'bg-red-500'
         }`}>
           {question.number % 100}
         </div>
-        <div className="flex-1 min-w-0">
-          <div className="text-gray-800 mb-2 text-[15px] leading-relaxed">
+        <div className="flex-1 min-w-0 w-full">
+          <div className="exam-question-content overflow-x-auto text-gray-800 mb-2 text-[15px] leading-relaxed">
             <MathText html={question.text || ''} block />
             <span className="ml-2 px-2 py-0.5 bg-orange-100 text-orange-700 text-xs rounded-full">TLN</span>
           </div>
@@ -647,7 +715,7 @@ const ShortAnswerReview: React.FC<{
           {question.images?.length > 0 && (
             <div className="my-2 flex flex-wrap gap-2">
               {question.images.map((img: any, idx: number) => (
-                <img key={idx} src={img.base64 ? `data:${img.contentType || 'image/png'};base64,${img.base64}` : ''} alt={`Hình ${idx + 1}`} className="max-h-32 rounded border block" />
+                <img key={idx} src={img.base64 ? `data:${img.contentType || 'image/png'};base64,${img.base64}` : ''} alt={`Hình ${idx + 1}`} className="max-w-full max-h-48 sm:max-h-32 rounded border block" />
               ))}
             </div>
           )}
@@ -676,9 +744,11 @@ const ShortAnswerReview: React.FC<{
           </div>
 
           {showExplanations && question.solution && (
-            <div className="mt-3 p-3 bg-blue-50 border-l-4 border-blue-400 rounded-r-xl">
+            <div className="mt-3 p-3 bg-blue-50 border-l-4 border-blue-400 rounded-r-xl min-w-0 w-full">
               <span className="text-blue-700 font-bold text-sm">💡 Lời giải: </span>
-              <div className="text-sm text-gray-700 mt-1"><MathText html={question.solution} block /></div>
+              <div className="solution-content text-sm text-gray-700 mt-1.5 leading-relaxed overflow-x-auto max-w-full pb-1">
+                <MathText html={question.solution} block />
+              </div>
             </div>
           )}
         </div>

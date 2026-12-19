@@ -182,13 +182,13 @@ export default function ExamRoomPage() {
     return (
       <div className="relative">
         <ResultView submission={submittedResult} room={mappedRoom} exam={{...currentExamData, title: exam.title}} onExit={() => { navigate('/thi'); }} />
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3">
+        <div className="fixed bottom-3 sm:bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center justify-center gap-2 sm:gap-3 w-[calc(100%-1.5rem)] sm:w-auto">
           {room.settings?.allowRetry && (
-            <button onClick={handleRetry} className="px-6 py-3 bg-white text-blue-600 border-2 border-blue-600 rounded-full font-bold shadow-xl hover:bg-blue-50 hover:scale-105 transition flex items-center gap-1.5 whitespace-nowrap">
+            <button onClick={handleRetry} className="px-4 py-2.5 sm:px-6 sm:py-3 bg-white text-blue-600 border-2 border-blue-600 rounded-full font-bold text-sm sm:text-base shadow-xl hover:bg-blue-50 hover:scale-105 transition flex items-center gap-1.5 whitespace-nowrap">
               🔄 Bắt đầu thi lại
             </button>
           )}
-          <button onClick={() => navigate('/thi')} className="px-6 py-3 bg-teal-600 hover:bg-teal-700 text-white rounded-full font-bold shadow-xl hover:scale-105 transition flex items-center gap-1.5 whitespace-nowrap">
+          <button onClick={() => navigate('/thi')} className="px-4 py-2.5 sm:px-6 sm:py-3 bg-teal-600 hover:bg-teal-700 text-white rounded-full font-bold text-sm sm:text-base shadow-xl hover:scale-105 transition flex items-center gap-1.5 whitespace-nowrap">
             🏠 Về màn hình chính
           </button>
         </div>

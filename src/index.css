@@ -60,24 +60,49 @@
 /* Mobile-friendly: chong tran ngang, che chu cho cong thuc KaTeX, bang va anh tren dien thoai */
 .katex-display,
 mjx-container[display="true"] {
+  display: block;
   max-width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 4px 0;
+  padding: 6px 2px;
   -webkit-overflow-scrolling: touch;
 }
 
 mjx-container {
+  display: inline-block;
   max-width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
+  padding: 3px 1px;
   vertical-align: middle;
+  -webkit-overflow-scrolling: touch;
 }
 
 .katex {
   max-width: 100%;
   white-space: normal;
   word-break: break-word;
+}
+
+.exam-question-content,
+.solution-content {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  max-width: 100%;
+}
+
+.exam-question-content img,
+.solution-content img {
+  max-width: 100%;
+  height: auto;
+}
+
+.exam-question-content table,
+.solution-content table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 @media (max-width: 640px) {

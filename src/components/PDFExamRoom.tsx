@@ -641,7 +641,7 @@ const PDFExamRoom: React.FC<PDFExamRoomProps> = ({
             isSubmitting={isSubmitting}
             examPdfUrl={pdfUrl || drivePdfUrl}
             hasSolution={hasSolution}
-            onShowSolution={() => setLeftPanel('solution')}
+            onShowSolution={() => { setLeftPanel('solution'); setMobileTab('pdf'); }}
             onMC={setMC} onTF={setTF} onSA={setSA} onWR={setWR}
             onSubmit={() => setShowConfirm(true)}
           />
