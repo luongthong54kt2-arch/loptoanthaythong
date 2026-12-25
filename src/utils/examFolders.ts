@@ -119,6 +119,7 @@ export interface CustomExamFolder {
   label: string
   fullLabel?: string
   colorKey: string
+  parentId?: string | null
 }
 
 export interface ResolvedExamFolder extends FolderColorTheme {
@@ -126,6 +127,7 @@ export interface ResolvedExamFolder extends FolderColorTheme {
   label: string
   fullLabel: string
   isDefault: boolean
+  parentId: string | null
 }
 
 const makeResolved = (
@@ -133,7 +135,8 @@ const makeResolved = (
   label: string,
   fullLabel: string,
   colorKey: string,
-  isDefault: boolean
+  isDefault: boolean,
+  parentId: string | null = null
 ): ResolvedExamFolder => {
   const theme = FOLDER_COLOR_THEMES[colorKey] || FOLDER_COLOR_THEMES.teal
   return {
@@ -142,6 +145,7 @@ const makeResolved = (
     label,
     fullLabel,
     isDefault,
+    parentId,
   }
 }
 
@@ -207,7 +211,16 @@ export const buildFolderCatalog = (
 ): ResolvedExamFolder[] => {
   const customResolved = customFolders
     .filter((f) => f && f.id && !['GK1', 'CK1', 'GK2', 'CK2', 'KHAC', 'all'].includes(f.id))
-    .map((f) => makeResolved(f.id, f.label, f.fullLabel || 'Thư mục tùy chỉnh', f.colorKey, false))
+    .map((f) =>
+      makeResolved(
+        f.id,
+        f.label,
+        f.fullLabel || 'Thư mục tùy chỉnh',
+        f.colorKey,
+        false,
+        f.parentId && f.parentId !== f.id ? f.parentId : null
+      )
+    )
 
   const knownIds = new Set<string>([
     ...CORE_EXAM_FOLDERS.map((f) => f.id),
@@ -222,12 +235,72 @@ export const buildFolderCatalog = (
     if (rawFolder && typeof rawFolder === 'string' && !knownIds.has(rawFolder)) {
       knownIds.add(rawFolder)
       discoveredExtras.push(
-        makeResolved(rawFolder, rawFolder, 'Thư mục đã gán', 'cyan', false)
+        makeResolved(rawFolder, rawFolder, 'Thư mục đã gán', 'cyan', false, null)
       )
     }
   })
 
-  return [...CORE_EXAM_FOLDERS, ...customResolved, ...discoveredExtras, OTHER_EXAM_FOLDER]
+  const all = [...CORE_EXAM_FOLDERS, ...customResolved, ...discoveredExtras, OTHER_EXAM_FOLDER]
+  const byId = new Map(all.map((f) => [f.id, f]))
+
+  // Đảm bảo không có parentId trỏ vào thư mục không tồn tại hoặc tạo vòng lặp
+  return all.map((f) => {
+    if (!f.parentId || !byId.has(f.parentId)) {
+      return f.parentId ? { ...f, parentId: null } : f
+    }
+    const visited = new Set<string>([f.id])
+    let cur: ResolvedExamFolder | undefined = byId.get(f.parentId)
+    while (cur) {
+      if (visited.has(cur.id)) {
+        return { ...f, parentId: null }
+      }
+      visited.add(cur.id)
+      cur = cur.parentId ? byId.get(cur.parentId) : undefined
+    }
+    return f
+  })
+}
+
+export const getDescendantFolderIds = (
+  folderId: string,
+  catalog: ResolvedExamFolder[]
+): Set<string> => {
+  const result = new Set<string>([folderId])
+  let added = true
+  while (added) {
+    added = false
+    for (const f of catalog) {
+      if (f.parentId && result.has(f.parentId) && !result.has(f.id)) {
+        result.add(f.id)
+        added = true
+      }
+    }
+  }
+  return result
+}
+
+export const getFolderBreadcrumb = (
+  folderId: string,
+  catalog: ResolvedExamFolder[]
+): ResolvedExamFolder[] => {
+  const byId = new Map(catalog.map((f) => [f.id, f]))
+  const path: ResolvedExamFolder[] = []
+  const seen = new Set<string>()
+  let cur = byId.get(folderId)
+  while (cur && !seen.has(cur.id)) {
+    seen.add(cur.id)
+    path.unshift(cur)
+    cur = cur.parentId ? byId.get(cur.parentId) : undefined
+  }
+  return path
+}
+
+export const getFolderOptionLabel = (
+  folderId: string,
+  catalog: ResolvedExamFolder[]
+): string => {
+  const path = getFolderBreadcrumb(folderId, catalog)
+  return path.map((p) => p.label).join(' / ')
 }
 
 export const slugifyFolderId = (label: string): string => {

@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
-import { FileUp, FileText, Trash2, RefreshCw, Eye, Edit2, Save, X, Settings, Download, BookOpen, Sparkles, Shuffle, Folder, FolderOpen, FolderPlus, Layers, Search, ChevronRight, Archive, ArchiveRestore, CheckCircle2, Clock, CheckSquare, Square } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { FileUp, FileText, Trash2, RefreshCw, Eye, Edit2, Save, X, Settings, Download, BookOpen, Sparkles, Shuffle, Folder, FolderOpen, FolderPlus, FolderCheck, FolderClock, FolderTree, Layers, Search, ChevronRight, ChevronDown, ChevronUp, MonitorPlay, Archive, ArchiveRestore, CheckCircle2, Clock, CheckSquare, Square, MoreVertical, List, LayoutGrid, Plus, CornerDownRight } from 'lucide-react'
 import { useExamStore } from '@/store/examStore'
 import { useAuthStore } from '@/store/authStore'
 import {
   buildFolderCatalog,
   CustomExamFolder,
   FOLDER_COLOR_THEMES,
+  getDescendantFolderIds,
   getExamFolderId,
+  getFolderBreadcrumb,
+  getFolderOptionLabel,
   isJsonTrue,
   loadCustomFoldersFromUser,
   persistCustomFolders,
@@ -28,6 +32,7 @@ import { compileFullTex } from '@/services/api'
 import { uploadPdfToSupabase } from '@/services/supabaseService'
 
 export default function ExamMgmt() {
+  const navigate = useNavigate()
   const { exams, loading, loadExams, createExam, deleteExam, getExamData, updateExamMeta, batchUpdateExamMeta } = useExamStore()
   const { user } = useAuthStore()
   const [uploading, setUploading] = useState(false)
@@ -57,6 +62,10 @@ export default function ExamMgmt() {
   // State cho phân loại Khối, Thư mục tùy chỉnh, Trạng thái & Chọn hàng loạt
   const [selectedGrade, setSelectedGrade] = useState<number | 'all' | 'others'>('all')
   const [activeFolderTab, setActiveFolderTab] = useState<string>('all')
+  const [viewMode, setViewMode] = useState<'explorer' | 'grid'>('explorer')
+  const [itemDensity, setItemDensity] = useState<'compact' | 'card'>('compact')
+  const [openActionMenuId, setOpenActionMenuId] = useState<string | null>(null)
+  const [collapsedTreeFolders, setCollapsedTreeFolders] = useState<Record<string, boolean>>({})
   const [columnFolders, setColumnFolders] = useState<Record<string | number, string>>({
     6: 'all', 7: 'all', 8: 'all', 9: 'all', 10: 'all', 11: 'all', 12: 'all', others: 'all'
   })
@@ -70,16 +79,22 @@ export default function ExamMgmt() {
   const [newFolderName, setNewFolderName] = useState('')
   const [newFolderDesc, setNewFolderDesc] = useState('')
   const [newFolderColor, setNewFolderColor] = useState('teal')
+  const [newFolderParentId, setNewFolderParentId] = useState<string>('')
   const [editingFolderId, setEditingFolderId] = useState<string | null>(null)
   const [editingFolderName, setEditingFolderName] = useState('')
   const [editingFolderDesc, setEditingFolderDesc] = useState('')
   const [editingFolderColor, setEditingFolderColor] = useState('teal')
+  const [editingFolderParentId, setEditingFolderParentId] = useState<string>('')
 
   // Dữ liệu đối chiếu đề đã sử dụng trong Phòng thi & Khóa học (chỉ đọc)
   const [usageMap, setUsageMap] = useState<Record<string, {
-    rooms: { id: string; className: string; status: string; createdAt: string; submissionCount: number }[];
+    rooms: { id: string; code: string; className: string; status: string; createdAt: string; submissionCount: number }[];
+    lessons: { id: string; title: string }[];
     lessonCount: number;
   }>>({})
+  const [expandedUsageExamId, setExpandedUsageExamId] = useState<string | null>(null)
+  const [expandedGroupKeys, setExpandedGroupKeys] = useState<Record<string, boolean>>({})
+  const [usageLoaded, setUsageLoaded] = useState(false)
 
   // Chọn nhiều đề để thao tác hàng loạt
   const [selectedIds, setSelectedIds] = useState<string[]>([])
@@ -444,12 +459,14 @@ export default function ExamMgmt() {
     const isArchived = isJsonTrue(exam?.archived)
     const usage = usageMap[exam.id]
     const rooms = usage?.rooms || []
-    const lessonCount = usage?.lessonCount || 0
-    const isUsedOnline = rooms.length > 0 || lessonCount > 0
+    const lessons = usage?.lessons || []
+    const lessonCount = usage?.lessonCount || lessons.length
+    const onlineCount = rooms.length + lessonCount
+    const isUsedOnline = onlineCount > 0
     const isUsedOffline = isJsonTrue(exam?.usedOffline)
     const isUsed = isUsedOnline || isUsedOffline
     const status: 'archived' | 'used' | 'draft' = isArchived ? 'archived' : isUsed ? 'used' : 'draft'
-    return { isArchived, rooms, lessonCount, isUsedOnline, isUsedOffline, isUsed, status }
+    return { isArchived, rooms, lessons, lessonCount, onlineCount, isUsedOnline, isUsedOffline, isUsed, status }
   }
 
   // Chuyển đề thi vào thư mục
@@ -540,6 +557,15 @@ export default function ExamMgmt() {
     }
   }
 
+  // Mở modal tạo thư mục (có thể chọn sẵn thư mục cha)
+  const openCreateFolderModal = (parentId = '') => {
+    setNewFolderParentId(parentId)
+    setNewFolderName('')
+    setNewFolderDesc('')
+    setEditingFolderId(null)
+    setFolderModalOpen(true)
+  }
+
   // Thêm / Sửa / Xóa thư mục tùy chỉnh
   const handleAddCustomFolder = async () => {
     const label = newFolderName.trim()
@@ -551,9 +577,10 @@ export default function ExamMgmt() {
     while (validFolderIds.has(id)) {
       id = `${id}_${Math.floor(Math.random() * 90 + 10)}`
     }
+    const parentId = newFolderParentId && validFolderIds.has(newFolderParentId) ? newFolderParentId : null
     const next: CustomExamFolder[] = [
       ...customFolders,
-      { id, label, fullLabel: newFolderDesc.trim() || 'Thư mục tùy chỉnh', colorKey: newFolderColor },
+      { id, label, fullLabel: newFolderDesc.trim() || 'Thư mục tùy chỉnh', colorKey: newFolderColor, parentId },
     ]
     setCustomFolders(next)
     setNewFolderName('')
@@ -567,9 +594,20 @@ export default function ExamMgmt() {
       toast.error('Tên thư mục không được để trống')
       return
     }
+    const descendants = getDescendantFolderIds(editingFolderId, FOLDER_DEFS)
+    const safeParentId =
+      editingFolderParentId && !descendants.has(editingFolderParentId) && validFolderIds.has(editingFolderParentId)
+        ? editingFolderParentId
+        : null
     const next = customFolders.map((f) =>
       f.id === editingFolderId
-        ? { ...f, label: editingFolderName.trim(), fullLabel: editingFolderDesc.trim() || 'Thư mục tùy chỉnh', colorKey: editingFolderColor }
+        ? {
+            ...f,
+            label: editingFolderName.trim(),
+            fullLabel: editingFolderDesc.trim() || 'Thư mục tùy chỉnh',
+            colorKey: editingFolderColor,
+            parentId: safeParentId,
+          }
         : f
     )
     setCustomFolders(next)
@@ -579,19 +617,24 @@ export default function ExamMgmt() {
   }
 
   const handleDeleteCustomFolder = async (folder: CustomExamFolder) => {
+    const fallbackTarget = folder.parentId && validFolderIds.has(folder.parentId) ? folder.parentId : 'KHAC'
+    const fallbackLabel = getFolderMeta(fallbackTarget).label
+    const childCustom = customFolders.filter((f) => f.parentId === folder.id)
     const affectedIds = exams.filter((e) => getExamFolder(e) === folder.id).map((e) => e.id)
     const msg =
-      affectedIds.length > 0
-        ? `Xóa thư mục "${folder.label}"?\n${affectedIds.length} đề thi bên trong sẽ tự động chuyển về "Khác / BTVN" (KHÔNG bị xóa đề).`
+      affectedIds.length > 0 || childCustom.length > 0
+        ? `Xóa thư mục "${folder.label}"?\n${affectedIds.length} đề thi bên trong sẽ chuyển về "${fallbackLabel}" (KHÔNG bị xóa đề).`
         : `Xóa thư mục "${folder.label}"?`
     if (!confirm(msg)) return
 
     if (affectedIds.length > 0) {
-      await batchUpdateExamMeta(affectedIds, { folder: 'KHAC' })
+      await batchUpdateExamMeta(affectedIds, { folder: fallbackTarget })
     }
-    const next = customFolders.filter((f) => f.id !== folder.id)
+    const next = customFolders
+      .filter((f) => f.id !== folder.id)
+      .map((f) => (f.parentId === folder.id ? { ...f, parentId: folder.parentId || null } : f))
     setCustomFolders(next)
-    if (activeFolderTab === folder.id) setActiveFolderTab('all')
+    if (activeFolderTab === folder.id) setActiveFolderTab(fallbackTarget === 'KHAC' ? 'all' : fallbackTarget)
     if (targetUploadFolder === folder.id) setTargetUploadFolder('GK1')
     await persistCustomFolders(next)
     toast.success(`Đã xóa thư mục "${folder.label}"`)
@@ -625,23 +668,24 @@ export default function ExamMgmt() {
   const loadUsageMap = async () => {
     try {
       const nextMap: Record<string, {
-        rooms: { id: string; className: string; status: string; createdAt: string; submissionCount: number }[];
+        rooms: { id: string; code: string; className: string; status: string; createdAt: string; submissionCount: number }[];
+        lessons: { id: string; title: string }[];
         lessonCount: number;
       }> = {}
 
       const ensure = (id: string) => {
-        if (!nextMap[id]) nextMap[id] = { rooms: [], lessonCount: 0 }
+        if (!nextMap[id]) nextMap[id] = { rooms: [], lessons: [], lessonCount: 0 }
         return nextMap[id]
       }
 
       const [roomsRes, lessonsRes] = await Promise.all([
         supabase
           .from('exam_rooms')
-          .select('id, exam_id, status, created_at, classes(class_name), exam_submissions(id)')
+          .select('id, code, exam_id, status, created_at, classes(class_name), exam_submissions(id)')
           .order('created_at', { ascending: false }),
         supabase
           .from('lessons')
-          .select('id, exam_id, exam_ids'),
+          .select('id, title, exam_id, exam_ids'),
       ])
 
       if (!roomsRes.error && Array.isArray(roomsRes.data)) {
@@ -649,6 +693,7 @@ export default function ExamMgmt() {
           if (!r?.exam_id) return
           ensure(r.exam_id).rooms.push({
             id: r.id,
+            code: r.code || '',
             className: r.classes?.class_name || 'Chưa rõ lớp',
             status: r.status || 'waiting',
             createdAt: r.created_at,
@@ -665,7 +710,9 @@ export default function ExamMgmt() {
             ls.exam_ids.forEach((id: any) => { if (id) ids.add(id) })
           }
           ids.forEach((id) => {
-            ensure(id).lessonCount += 1
+            const entry = ensure(id)
+            entry.lessonCount += 1
+            entry.lessons.push({ id: ls.id, title: ls.title || 'Bài giảng' })
           })
         })
       }
@@ -673,6 +720,8 @@ export default function ExamMgmt() {
       setUsageMap(nextMap)
     } catch (err) {
       console.warn('Không tải được lịch sử sử dụng đề:', err)
+    } finally {
+      setUsageLoaded(true)
     }
   }
 
@@ -879,10 +928,51 @@ export default function ExamMgmt() {
     return { active, draft, used, archived, all: exams.length }
   }, [exams, usageMap])
 
-  const statusFilteredExams = useMemo(
+  const [roomHistoryFilter, setRoomHistoryFilter] = useState<'all' | 'tested' | 'never'>('all')
+  const [selectedRoomCount, setSelectedRoomCount] = useState<number | 'all'>('all')
+
+  const baseStatusFilteredExams = useMemo(
     () => exams.filter((e) => matchesStatusFilter(e)),
     [exams, statusFilter, usageMap]
   )
+
+  const roomHistorySummary = useMemo(() => {
+    let tested = 0
+    let never = 0
+    const countMap = new Map<number, number>()
+
+    baseStatusFilteredExams.forEach((e) => {
+      const info = getExamStatusInfo(e)
+      const count = info.onlineCount
+      if (count > 0) {
+        tested += 1
+        countMap.set(count, (countMap.get(count) || 0) + 1)
+      } else {
+        never += 1
+      }
+    })
+
+    const countBreakdown = Array.from(countMap.entries()).sort((a, b) => a[0] - b[0])
+    return {
+      total: baseStatusFilteredExams.length,
+      tested,
+      never,
+      countBreakdown,
+    }
+  }, [baseStatusFilteredExams, usageMap])
+
+  const statusFilteredExams = useMemo(() => {
+    return baseStatusFilteredExams.filter((e) => {
+      const count = getExamStatusInfo(e).onlineCount
+      if (roomHistoryFilter === 'never') return count === 0
+      if (roomHistoryFilter === 'tested') {
+        if (count === 0) return false
+        if (selectedRoomCount !== 'all') return count === selectedRoomCount
+        return true
+      }
+      return true
+    })
+  }, [baseStatusFilteredExams, usageMap, roomHistoryFilter, selectedRoomCount])
 
   const examsByGrade: Record<number | string, typeof exams> = {
     6: statusFilteredExams.filter(e => getExamGrade(e.title) === 6),
@@ -898,7 +988,447 @@ export default function ExamMgmt() {
     })
   }
 
+  // Đếm số đề chưa đưa lên web lần nào trong danh sách bất kỳ
+  const countNeverDeployed = (list: any[]) =>
+    list.filter((e) => getExamStatusInfo(e).onlineCount === 0).length
+
+  // Nhóm đề theo số lần đã đưa lên web (Phòng thi + Bài giảng: 0 lần = Chưa đưa lên, 1 lần, 2 lần...)
+  const groupExamsByDeployCount = (list: any[]) => {
+    const map = new Map<number, any[]>()
+    list.forEach((exam) => {
+      const count = getExamStatusInfo(exam).onlineCount
+      const arr = map.get(count) || []
+      arr.push(exam)
+      map.set(count, arr)
+    })
+    return Array.from(map.entries()).sort((a, b) => a[0] - b[0])
+  }
+
+  const isGroupExpanded = (groupKey: string, count: number) => {
+    if (groupKey in expandedGroupKeys) return expandedGroupKeys[groupKey]
+    // Nếu đang tìm kiếm hoặc đang lọc đúng số lần đưa lên thì tự mở
+    if (searchTerm.trim() || roomHistoryFilter === 'tested' || roomHistoryFilter === 'never') return true
+    // Mặc định: "Chưa đưa lên web (0 lần)" luôn ưu tiên mở sẵn; các nhóm "Đã đưa lên X lần" thu gọn cho gọn
+    return count === 0
+  }
+
+  const toggleGroupExpand = (groupKey: string, currentExpanded: boolean) => {
+    setExpandedGroupKeys((prev) => ({ ...prev, [groupKey]: !currentExpanded }))
+  }
+
+  const renderGroupedExamList = (
+    list: any[],
+    scopePrefix: string,
+    gridMode = false,
+    useCompactRows = false
+  ) => {
+    if (loading && list.length === 0 && exams.length === 0) {
+      return (
+        <div className="flex justify-center items-center h-32">
+          <RefreshCw className="w-5 h-5 animate-spin text-gray-400" />
+        </div>
+      )
+    }
+
+    if (list.length === 0) {
+      return (
+        <div className="text-center py-8 text-gray-400 text-xs italic">
+          Không có đề phù hợp bộ lọc
+        </div>
+      )
+    }
+
+    const groups = groupExamsByDeployCount(list)
+
+    return (
+      <div className="space-y-3">
+        {groups.map(([count, groupExams]) => {
+          const groupKey = `${scopePrefix}:${count}`
+          const expanded = isGroupExpanded(groupKey, count)
+          const isNever = count === 0
+
+          return (
+            <div
+              key={groupKey}
+              className={`rounded-2xl border overflow-visible transition-all ${
+                isNever
+                  ? 'border-amber-300/90 bg-amber-50/30 shadow-2xs'
+                  : 'border-emerald-200/80 bg-emerald-50/15'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => toggleGroupExpand(groupKey, expanded)}
+                className={`w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left transition-colors rounded-2xl ${
+                  isNever ? 'hover:bg-amber-50/80' : 'hover:bg-emerald-50/70'
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  {expanded ? (
+                    <FolderOpen className={`w-4 h-4 shrink-0 ${isNever ? 'text-amber-600' : 'text-emerald-600'}`} />
+                  ) : (
+                    <Folder className={`w-4 h-4 shrink-0 ${isNever ? 'text-amber-600' : 'text-emerald-600'}`} />
+                  )}
+                  <span className={`text-xs font-extrabold truncate ${isNever ? 'text-amber-900' : 'text-emerald-800'}`}>
+                    {isNever ? '🆕 Chưa đưa lên web lần nào (Ưu tiên)' : `✅ Đã đưa lên web ${count} lần`}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10.5px] font-extrabold ${
+                      isNever ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'
+                    }`}
+                  >
+                    {groupExams.length} đề
+                  </span>
+                  {expanded ? (
+                    <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                  )}
+                </div>
+              </button>
+
+              {expanded && (
+                <div
+                  className={
+                    useCompactRows
+                      ? 'px-3 pb-3 pt-1 space-y-1.5'
+                      : gridMode
+                        ? 'p-3 pt-1 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3'
+                        : 'p-2 pt-1 space-y-2'
+                  }
+                >
+                  {groupExams.map((exam) =>
+                    useCompactRows ? renderCompactExamRow(exam) : renderExamCard(exam)
+                  )}
+                </div>
+              )}
+            </div>
+          )
+        })}
+      </div>
+    )
+  }
+
   let globalQuestionNumber = 1
+
+  const renderUsageDetails = (exam: any, statusInfo: ReturnType<typeof getExamStatusInfo>) => {
+    if (expandedUsageExamId !== exam.id || statusInfo.onlineCount === 0) return null
+    return (
+      <div className="mt-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-[11px]">
+        {statusInfo.rooms.map((r, idx) => {
+          const roomStatusLabel = r.status === 'active' ? 'Đang thi' : r.status === 'closed' ? 'Đã khóa' : 'Chờ'
+          const roomStatusCls =
+            r.status === 'active'
+              ? 'bg-green-100 text-green-700'
+              : r.status === 'closed'
+                ? 'bg-red-100 text-red-700'
+                : 'bg-amber-100 text-amber-700'
+
+          return (
+            <div
+              key={r.id}
+              className="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-slate-150"
+            >
+              <div className="min-w-0">
+                <div className="font-semibold text-slate-700 truncate">
+                  Phòng thi #{idx + 1}: {r.className}
+                </div>
+                <div className="text-[10px] text-gray-400">
+                  {r.code && <>Mã <span className="font-mono font-bold text-teal-700">{r.code}</span> • </>}
+                  {fmt(new Date(r.createdAt), 'dd/MM/yyyy HH:mm')} • {r.submissionCount} bài nộp
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate(`/exam-results/${r.id}`)}
+                className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 hover:opacity-80 ${roomStatusCls}`}
+                title="Xem kết quả phòng thi này"
+              >
+                {roomStatusLabel}
+              </button>
+            </div>
+          )
+        })}
+
+        {statusInfo.lessons.map((ls, idx) => (
+          <div
+            key={`${ls.id}-${idx}`}
+            className="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-sky-100"
+          >
+            <div className="min-w-0 flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+              <span className="font-semibold text-slate-700 truncate">
+                Bài giảng: {ls.title}
+              </span>
+            </div>
+            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-50 text-sky-700 shrink-0">
+              Khóa học
+            </span>
+          </div>
+        ))}
+      </div>
+    )
+  }
+
+  // Dòng hiển thị gọn 1 hàng cho từng đề thi (Chế độ Gọn)
+  const renderCompactExamRow = (exam: any) => {
+    const folder = getExamFolder(exam)
+    const folderInfo = getFolderMeta(folder)
+    const folderPathLabel = getFolderOptionLabel(folder, FOLDER_DEFS)
+    const statusInfo = getExamStatusInfo(exam)
+    const isSelected = selectedIds.includes(exam.id)
+    const examGrade = getExamGrade(exam.title)
+    const menuOpen = openActionMenuId === exam.id
+
+    const deployTooltip =
+      statusInfo.onlineCount > 0
+        ? `Phòng thi: ${statusInfo.rooms.length} lần • Bài giảng: ${statusInfo.lessonCount} lần (bấm để xem chi tiết)`
+        : 'Đề này chưa từng được mở phòng thi hay gắn vào bài giảng trên web'
+
+    return (
+      <div
+        key={exam.id}
+        className={`bg-white px-3 py-2 rounded-xl border transition-all group ${
+          isSelected
+            ? 'border-teal-500 ring-2 ring-teal-500/20 bg-teal-50/20'
+            : statusInfo.isArchived
+              ? 'border-slate-200 bg-slate-50/50 opacity-85 hover:opacity-100'
+              : 'border-slate-200/80 hover:border-teal-300 hover:shadow-xs'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {/* Trái: Checkbox + Tên đề + Khối + Ngày */}
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={() => toggleSelectExam(exam.id)}
+              className={`shrink-0 transition-opacity ${
+                isSelected || selectedIds.length > 0
+                  ? 'opacity-100 text-teal-600'
+                  : 'opacity-40 group-hover:opacity-100 text-slate-400 hover:text-teal-600'
+              }`}
+              title={isSelected ? 'Bỏ chọn đề này' : 'Chọn đề này'}
+            >
+              {isSelected ? <CheckSquare className="w-4 h-4" /> : <Square className="w-4 h-4" />}
+            </button>
+
+            <div className="min-w-0 flex-1">
+              {editingExamId === exam.id ? (
+                <div className="flex gap-1 items-center max-w-md">
+                  <input
+                    type="text"
+                    value={editingExamTitle}
+                    onChange={(e) => setEditingExamTitle(e.target.value)}
+                    className="w-full border border-teal-300 rounded px-2 py-0.5 text-xs font-bold text-teal-800 focus:outline-none focus:ring-1 focus:ring-teal-500 bg-teal-50/50"
+                    autoFocus
+                    disabled={savingRename}
+                    onKeyDown={async (e) => {
+                      if (e.key === 'Enter') await handleRenameExam(exam.id)
+                      else if (e.key === 'Escape') setEditingExamId(null)
+                    }}
+                  />
+                  <button
+                    onClick={() => handleRenameExam(exam.id)}
+                    disabled={savingRename}
+                    className="p-1 text-emerald-600 hover:bg-emerald-50 rounded"
+                    title="Lưu"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => setEditingExamId(null)}
+                    disabled={savingRename}
+                    className="p-1 text-gray-500 hover:bg-gray-50 rounded"
+                    title="Hủy"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5 min-w-0 group/title">
+                  <h4 className="font-bold text-slate-800 text-[13px] truncate" title={exam.title}>
+                    {exam.title}
+                  </h4>
+                  <button
+                    onClick={() => { setEditingExamId(exam.id); setEditingExamTitle(exam.title) }}
+                    className="p-0.5 text-gray-400 hover:text-teal-600 rounded opacity-0 group-hover/title:opacity-100 transition-opacity shrink-0"
+                    title="Đổi tên đề"
+                  >
+                    <Edit2 className="w-3 h-3" />
+                  </button>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2 text-[10.5px] text-slate-400 mt-0.5">
+                {selectedGrade === 'all' && examGrade && (
+                  <span className="font-bold text-slate-500 bg-slate-100 px-1.5 py-0.2 rounded">
+                    Khối {examGrade}
+                  </span>
+                )}
+                <span>{fmt(new Date(exam.created_at), 'dd/MM/yyyy HH:mm')}</span>
+                {Number(exam.variantCount) > 1 && (
+                  <span className="font-bold text-indigo-600 bg-indigo-50 px-1.5 py-0.2 rounded">
+                    🎲 {exam.variantCount} bộ số
+                  </span>
+                )}
+                {statusInfo.isArchived && (
+                  <span className="font-bold text-slate-600 bg-slate-200 px-1.5 py-0.2 rounded">
+                    📦 Lưu trữ
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Phải: Trạng thái đưa lên web + Thư mục + Nút chính + Menu thêm */}
+          <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+            {!usageLoaded ? (
+              <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-md bg-slate-100 text-slate-500">
+                <RefreshCw className="w-3 h-3 animate-spin" /> Đang tải...
+              </span>
+            ) : statusInfo.onlineCount > 0 ? (
+              <button
+                type="button"
+                onClick={() => setExpandedUsageExamId(expandedUsageExamId === exam.id ? null : exam.id)}
+                className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors"
+                title={deployTooltip}
+              >
+                <MonitorPlay className="w-3.5 h-3.5" />
+                <span>Đưa lên {statusInfo.onlineCount} lần</span>
+                {expandedUsageExamId === exam.id ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+              </button>
+            ) : (
+              <span
+                className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200"
+                title={deployTooltip}
+              >
+                <Clock className="w-3.5 h-3.5" />
+                {statusInfo.isUsedOffline ? 'Chưa lên web • Đã thi giấy' : 'Chưa đưa lên'}
+              </span>
+            )}
+
+            <select
+              value={folder}
+              onChange={(e) => handleMoveToFolder(exam, e.target.value)}
+              className={`max-w-[130px] text-[11px] font-bold px-2 py-1 rounded-lg border ${folderInfo.badge} outline-none cursor-pointer transition-colors hover:opacity-90`}
+              title={`Thư mục hiện tại: ${folderPathLabel}`}
+            >
+              {FOLDER_DEFS.map((f) => (
+                <option key={f.id} value={f.id}>
+                  📁 {getFolderOptionLabel(f.id, FOLDER_DEFS)}
+                </option>
+              ))}
+            </select>
+
+            <div className="flex items-center gap-0.5 pl-1 border-l border-slate-100">
+              <button
+                onClick={() => handleViewPdf(exam)}
+                disabled={compilingId === exam.id}
+                className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition-colors"
+                title="Đọc PDF"
+              >
+                {compilingId === exam.id ? <RefreshCw className="w-4 h-4 animate-spin" /> : <BookOpen className="w-4 h-4" />}
+              </button>
+              <button
+                onClick={() => handlePreview(exam.id, exam.title)}
+                disabled={previewing === exam.id}
+                className="p-1.5 text-blue-500 hover:bg-blue-50 rounded-lg transition-colors"
+                title="Xem trước & Chỉnh sửa"
+              >
+                {previewing === exam.id ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Eye className="w-4 h-4" />}
+              </button>
+              <button
+                onClick={() => handleDownloadTex(exam.id, exam.title)}
+                disabled={downloadingId === exam.id}
+                className="p-1.5 text-teal-600 hover:bg-teal-50 rounded-lg transition-colors"
+                title="Tải file LaTeX (.tex)"
+              >
+                {downloadingId === exam.id ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+              </button>
+
+              {/* Menu mở rộng gọn cho các thao tác phụ */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setOpenActionMenuId(menuOpen ? null : exam.id)}
+                  className={`p-1.5 rounded-lg transition-colors ${
+                    menuOpen ? 'bg-slate-200 text-slate-800' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'
+                  }`}
+                  title="Thao tác khác"
+                >
+                  <MoreVertical className="w-4 h-4" />
+                </button>
+
+                {menuOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-20"
+                      onClick={() => setOpenActionMenuId(null)}
+                    />
+                    <div className="absolute right-0 mt-1 w-52 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-30 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => { setOpenActionMenuId(null); void handleGenerateSimilarExam(exam) }}
+                        disabled={generatingSimilarId === exam.id}
+                        className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-purple-50 text-purple-700 font-semibold"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" /> Tạo đề tương tự (AI)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setOpenActionMenuId(null); void handleGenerateVariantPool(exam) }}
+                        disabled={generatingPoolId === exam.id}
+                        className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-indigo-50 text-indigo-700 font-semibold"
+                      >
+                        <Shuffle className="w-3.5 h-3.5" /> Tạo kho biến thể (AI)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setOpenActionMenuId(null); void handleOpenConfig(exam.id, exam.title) }}
+                        className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-orange-50 text-orange-600 font-semibold"
+                      >
+                        <Settings className="w-3.5 h-3.5" /> Cấu hình điểm
+                      </button>
+                      {!statusInfo.isUsedOnline && !statusInfo.isArchived && (
+                        <button
+                          type="button"
+                          onClick={() => { setOpenActionMenuId(null); void handleToggleUsedOffline(exam) }}
+                          className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-emerald-50 text-emerald-700 font-semibold"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          {statusInfo.isUsedOffline ? 'Bỏ đánh dấu thi giấy' : 'Đánh dấu đã thi giấy'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => { setOpenActionMenuId(null); void handleToggleArchive(exam) }}
+                        className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-slate-100 text-slate-700 font-semibold"
+                      >
+                        {statusInfo.isArchived ? <ArchiveRestore className="w-3.5 h-3.5" /> : <Archive className="w-3.5 h-3.5" />}
+                        {statusInfo.isArchived ? 'Khôi phục từ Lưu trữ' : 'Cất vào Kho lưu trữ'}
+                      </button>
+                      <div className="my-1 border-t border-slate-100" />
+                      <button
+                        type="button"
+                        onClick={() => { setOpenActionMenuId(null); void handleDelete(exam.id, exam.title) }}
+                        className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-red-50 text-red-600 font-semibold"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> Xóa đề thi
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {renderUsageDetails(exam, statusInfo)}
+      </div>
+    )
+  }
 
   // Thẻ hiển thị một đề thi (Exam Card) có gắn nhãn Thư mục, Trạng thái & Chọn hàng loạt
   const renderExamCard = (exam: any) => {
@@ -908,17 +1438,14 @@ export default function ExamMgmt() {
     const isSelected = selectedIds.includes(exam.id)
 
     const roomTooltip =
-      statusInfo.rooms.length > 0
-        ? `Đã mở ${statusInfo.rooms.length} phòng thi: ${statusInfo.rooms
-            .slice(0, 4)
-            .map((r) => `${r.className} (${r.submissionCount} bài)`)
-            .join(', ')}`
+      statusInfo.onlineCount > 0
+        ? `Phòng thi: ${statusInfo.rooms.length} lần • Bài giảng: ${statusInfo.lessonCount} lần`
         : ''
 
     return (
       <div 
         key={exam.id} 
-        className={`bg-white p-3.5 rounded-xl border transition-all duration-200 group flex flex-col justify-between ${
+        className={`bg-white p-2.5 rounded-xl border transition-all duration-200 group flex flex-col justify-between ${
           isSelected
             ? 'border-teal-500 ring-2 ring-teal-500/20 bg-teal-50/20 shadow-sm'
             : statusInfo.isArchived
@@ -988,39 +1515,44 @@ export default function ExamMgmt() {
             </div>
           )}
 
-          {/* Nhãn Trạng thái sử dụng + Bộ biến thể */}
+          {/* Nhãn Trạng thái sử dụng + Số lần đưa lên web + Bộ biến thể */}
           <div className="flex flex-wrap items-center gap-1.5 mb-2">
-            {statusInfo.isArchived ? (
+            {statusInfo.isArchived && (
               <span className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-slate-200/80 text-slate-700 border border-slate-300">
                 <Archive className="w-3 h-3" /> Lưu trữ
               </span>
-            ) : statusInfo.rooms.length > 0 ? (
-              <span
-                className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200"
-                title={roomTooltip}
-              >
-                <CheckCircle2 className="w-3 h-3" /> Đã thi · {statusInfo.rooms.length} phòng
+            )}
+
+            {!usageLoaded ? (
+              <span className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-500">
+                <RefreshCw className="w-3 h-3 animate-spin" /> Đang kiểm tra...
               </span>
-            ) : statusInfo.lessonCount > 0 ? (
-              <span
-                className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-sky-50 text-sky-700 border border-sky-200"
-                title={`Đã gắn vào ${statusInfo.lessonCount} bài giảng trong Khóa học`}
+            ) : statusInfo.onlineCount > 0 ? (
+              <button
+                type="button"
+                onClick={() => setExpandedUsageExamId(expandedUsageExamId === exam.id ? null : exam.id)}
+                className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors"
+                title={roomTooltip || 'Bấm để xem chi tiết các lần đưa lên web'}
               >
-                <CheckCircle2 className="w-3 h-3" /> Bài giảng ({statusInfo.lessonCount})
-              </span>
-            ) : statusInfo.isUsedOffline ? (
-              <span
-                className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200"
-                title="Đã đánh dấu là đã cho thi"
-              >
-                <CheckCircle2 className="w-3 h-3" /> Đã cho thi
-              </span>
+                <MonitorPlay className="w-3 h-3" />
+                Đưa lên {statusInfo.onlineCount} lần
+                {expandedUsageExamId === exam.id ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+              </button>
             ) : (
               <span
-                className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200"
-                title="Đề mới, chưa mở phòng thi hoặc gắn bài giảng"
+                className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200"
+                title="Đề này chưa từng được mở phòng thi hay gắn vào bài giảng trên web"
               >
                 <Clock className="w-3 h-3" /> Chưa đưa lên
+              </span>
+            )}
+
+            {statusInfo.onlineCount === 0 && statusInfo.isUsedOffline && (
+              <span
+                className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-teal-50 text-teal-700 border border-teal-200"
+                title="Đã đánh dấu là đã cho thi giấy / trên lớp"
+              >
+                <CheckCircle2 className="w-3 h-3" /> Đã thi giấy
               </span>
             )}
 
@@ -1031,19 +1563,21 @@ export default function ExamMgmt() {
             )}
           </div>
 
-          <div className="flex items-center justify-between gap-1.5 text-[11px] text-gray-400 mb-2">
+          {renderUsageDetails(exam, statusInfo)}
+
+          <div className="flex items-center justify-between gap-1.5 text-[11px] text-gray-400 mb-1.5">
             <span className="truncate">{fmt(new Date(exam.created_at), 'dd/MM/yyyy HH:mm')}</span>
             
-            {/* Dropdown chuyển nhanh thư mục */}
+            {/* Dropdown chuyển nhanh thư mục gọn */}
             <select
               value={folder}
               onChange={(e) => handleMoveToFolder(exam, e.target.value)}
-              className={`max-w-[140px] text-[10.5px] font-bold px-2 py-0.5 rounded-md border ${folderInfo.badge} outline-none cursor-pointer transition-colors shadow-2xs hover:opacity-90`}
-              title="Bấm để chuyển thư mục"
+              className={`max-w-[120px] text-[10.5px] font-bold px-1.5 py-0.5 rounded-md border ${folderInfo.badge} outline-none cursor-pointer transition-colors shadow-2xs hover:opacity-90`}
+              title={`Thư mục hiện tại: ${getFolderOptionLabel(folder, FOLDER_DEFS)}`}
             >
               {FOLDER_DEFS.map((f) => (
                 <option key={f.id} value={f.id}>
-                  📁 {f.label}{f.isDefault ? ` (${f.fullLabel})` : ''}
+                  📁 {getFolderOptionLabel(f.id, FOLDER_DEFS)}
                 </option>
               ))}
             </select>
@@ -1149,13 +1683,138 @@ export default function ExamMgmt() {
     return list.filter(e => (e.title || '').toLowerCase().includes(q))
   }
 
-  const visibleExamIds = useMemo(
-    () => filterBySearch(statusFilteredExams).map((e) => e.id),
-    [statusFilteredExams, searchTerm]
-  )
+  const gradeScopedExams = useMemo(() => {
+    if (selectedGrade === 'all') return statusFilteredExams
+    if (selectedGrade === 'others') return examsByGrade.others
+    return examsByGrade[selectedGrade] || []
+  }, [selectedGrade, statusFilteredExams, examsByGrade])
+
+  const explorerDisplayedExams = useMemo(() => {
+    const byFolder =
+      activeFolderTab === 'all'
+        ? gradeScopedExams
+        : (() => {
+            const allowed = getDescendantFolderIds(activeFolderTab, FOLDER_DEFS)
+            return gradeScopedExams.filter((e) => allowed.has(getExamFolder(e)))
+          })()
+    return filterBySearch(byFolder)
+  }, [gradeScopedExams, activeFolderTab, FOLDER_DEFS, searchTerm])
+
+  const visibleExamIds = useMemo(() => {
+    if (viewMode === 'explorer') {
+      return explorerDisplayedExams.map((e) => e.id)
+    }
+    return filterBySearch(gradeScopedExams).map((e) => e.id)
+  }, [viewMode, explorerDisplayedExams, gradeScopedExams, searchTerm])
+
+  const selectExplorerFolder = (folderId: string) => {
+    setActiveFolderTab(folderId)
+    if (folderId !== 'all') {
+      setTargetUploadFolder(folderId)
+    }
+  }
+
+  const renderFolderTreeNodes = (parentId: string | null = null, depth = 0): any => {
+    const nodes = FOLDER_DEFS.filter((f) => (f.parentId || null) === parentId)
+    if (nodes.length === 0) return null
+
+    return nodes.map((folder) => {
+      const descIds = getDescendantFolderIds(folder.id, FOLDER_DEFS)
+      const examsInSubtree = gradeScopedExams.filter((e) => descIds.has(getExamFolder(e)))
+      const neverCount = countNeverDeployed(examsInSubtree)
+      const childNodes = FOLDER_DEFS.filter((c) => (c.parentId || null) === folder.id)
+      const hasChildren = childNodes.length > 0
+      const isCollapsed = collapsedTreeFolders[folder.id] === true
+      const isSelected = activeFolderTab === folder.id
+
+      return (
+        <div key={folder.id}>
+          <div
+            style={{ paddingLeft: `${8 + depth * 14}px` }}
+            className={`group/node flex items-center justify-between gap-1 pr-2 py-1.5 rounded-xl cursor-pointer transition-all text-xs ${
+              isSelected
+                ? 'bg-teal-600 text-white shadow-xs font-bold'
+                : 'text-slate-700 hover:bg-slate-100 font-semibold'
+            }`}
+            onClick={() => selectExplorerFolder(folder.id)}
+          >
+            <div className="flex items-center gap-1.5 min-w-0 flex-1">
+              {hasChildren ? (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setCollapsedTreeFolders((prev) => ({ ...prev, [folder.id]: !isCollapsed }))
+                  }}
+                  className={`p-0.5 rounded hover:bg-black/10 shrink-0 ${isSelected ? 'text-white/90' : 'text-slate-400'}`}
+                  title={isCollapsed ? 'Mở thư mục con' : 'Thu gọn thư mục con'}
+                >
+                  {isCollapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                </button>
+              ) : depth > 0 ? (
+                <CornerDownRight className={`w-3 h-3 shrink-0 ${isSelected ? 'text-white/70' : 'text-slate-300'}`} />
+              ) : (
+                <span className="w-3.5 shrink-0" />
+              )}
+
+              {isSelected ? (
+                <FolderOpen className="w-4 h-4 shrink-0 text-white" />
+              ) : (
+                <Folder className={`w-4 h-4 shrink-0 ${folder.text}`} />
+              )}
+              <span className="truncate" title={`${folder.label} (${folder.fullLabel})`}>
+                {folder.label}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1 shrink-0">
+              {neverCount > 0 && (
+                <span
+                  className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold ${
+                    isSelected
+                      ? 'bg-amber-300 text-amber-950'
+                      : 'bg-amber-100 text-amber-800 border border-amber-200'
+                  }`}
+                  title={`${neverCount} đề chưa đưa lên web lần nào`}
+                >
+                  {neverCount} mới
+                </span>
+              )}
+              <span
+                className={`text-[10.5px] font-bold px-1.5 py-0.2 rounded-full ${
+                  isSelected ? 'bg-white/20 text-white' : 'bg-slate-200/70 text-slate-600'
+                }`}
+              >
+                {examsInSubtree.length}
+              </span>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  openCreateFolderModal(folder.id)
+                }}
+                className={`p-0.5 rounded opacity-0 group-hover/node:opacity-100 transition-opacity ${
+                  isSelected ? 'hover:bg-white/20 text-white' : 'hover:bg-teal-100 text-teal-700'
+                }`}
+                title={`Tạo thư mục con trong "${folder.label}"`}
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {hasChildren && !isCollapsed && (
+            <div className="mt-0.5 space-y-0.5">
+              {renderFolderTreeNodes(folder.id, depth + 1)}
+            </div>
+          )}
+        </div>
+      )
+    })
+  }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {/* 1. Header Trang & Thanh công cụ Tải lên */}
       <div className="page-header flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
         <div>
@@ -1163,7 +1822,7 @@ export default function ExamMgmt() {
             <FileText className="w-7 h-7 text-teal-600" /> Ngân hàng đề thi
           </h1>
           <p className="text-gray-500 text-xs mt-1">
-            Phân loại theo Khối lớp, thư mục tùy chỉnh & trạng thái (<span className="font-bold text-amber-600">Chưa đưa lên</span> / <span className="font-bold text-emerald-600">Đã cho thi</span> / <span className="font-bold text-slate-600">Lưu trữ</span>)
+            Quản lý theo <span className="font-bold text-teal-700">Cây thư mục</span> riêng biệt — ưu tiên hiện ngay đề <span className="font-bold text-amber-600">Chưa đưa lên web</span>, thu gọn đề <span className="font-bold text-emerald-600">Đã đưa lên (theo số lần)</span>
           </p>
         </div>
         
@@ -1191,12 +1850,12 @@ export default function ExamMgmt() {
           {/* Nút mở Quản lý thư mục tùy chỉnh */}
           <button
             type="button"
-            onClick={() => setFolderModalOpen(true)}
+            onClick={() => openCreateFolderModal(activeFolderTab !== 'all' ? activeFolderTab : '')}
             className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl border border-teal-200 bg-teal-50/70 text-teal-800 hover:bg-teal-100 transition-colors shadow-2xs"
-            title="Tạo mới, đổi tên hoặc xóa thư mục"
+            title="Tạo mới thư mục, thư mục con, đổi tên hoặc xóa thư mục"
           >
             <FolderPlus className="w-4 h-4 text-teal-600" />
-            <span>Quản lý thư mục</span>
+            <span>Tạo / Quản lý thư mục</span>
             {customFolders.length > 0 && (
               <span className="px-1.5 py-0.2 rounded-full bg-teal-600 text-white text-[10px]">
                 +{customFolders.length}
@@ -1211,11 +1870,11 @@ export default function ExamMgmt() {
             <select
               value={targetUploadFolder}
               onChange={(e) => setTargetUploadFolder(e.target.value)}
-              className="bg-white border border-teal-200 text-teal-800 font-bold rounded-lg px-2 py-1 text-xs outline-none cursor-pointer shadow-2xs max-w-[130px]"
+              className="bg-white border border-teal-200 text-teal-800 font-bold rounded-lg px-2 py-1 text-xs outline-none cursor-pointer shadow-2xs max-w-[155px]"
             >
               {FOLDER_DEFS.map((f) => (
                 <option key={f.id} value={f.id}>
-                  📁 {f.label}
+                  📁 {getFolderOptionLabel(f.id, FOLDER_DEFS)}
                 </option>
               ))}
             </select>
@@ -1240,34 +1899,165 @@ export default function ExamMgmt() {
         </div>
       </div>
 
-      {/* 2. Thanh Lọc Trạng Thái Sử Dụng & Thao tác nhanh */}
-      <div className="bg-white p-3 rounded-2xl border border-slate-200/80 shadow-xs flex flex-wrap items-center justify-between gap-3">
+      {/* 2. Thanh Lọc Gọn Theo Số Lần Đưa Lên Web & Chế Độ Xem */}
+      <div className="bg-white p-3 rounded-2xl border border-slate-200/80 shadow-xs flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider px-1.5">Trạng thái:</span>
-          {[
-            { id: 'active' as const, label: 'Đang dùng (Gọn)', count: statusCounts.active, activeCls: 'bg-teal-700 text-white shadow-xs', idleCls: 'bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200' },
-            { id: 'draft' as const, label: '🆕 Chưa đưa lên', count: statusCounts.draft, activeCls: 'bg-amber-600 text-white shadow-xs', idleCls: 'bg-amber-50/70 text-amber-800 hover:bg-amber-100 border border-amber-200' },
-            { id: 'used' as const, label: '✅ Đã cho thi', count: statusCounts.used, activeCls: 'bg-emerald-600 text-white shadow-xs', idleCls: 'bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100 border border-emerald-200' },
-            { id: 'archived' as const, label: '📦 Lưu trữ', count: statusCounts.archived, activeCls: 'bg-slate-700 text-white shadow-xs', idleCls: 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200' },
-            { id: 'all' as const, label: 'Tất cả', count: statusCounts.all, activeCls: 'bg-indigo-600 text-white shadow-xs', idleCls: 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200' },
-          ].map((tab) => {
-            const active = statusFilter === tab.id
+          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider px-1">Lọc nhanh:</span>
+
+          <button
+            type="button"
+            onClick={() => {
+              setStatusFilter('active')
+              setRoomHistoryFilter('all')
+              setSelectedRoomCount('all')
+            }}
+            className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+              statusFilter === 'active' && roomHistoryFilter === 'all'
+                ? 'bg-teal-700 text-white shadow-xs'
+                : 'bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200'
+            }`}
+          >
+            <span>Đang dùng</span>
+            <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${statusFilter === 'active' && roomHistoryFilter === 'all' ? 'bg-white/20 text-white' : 'bg-white/80 text-slate-700'}`}>
+              {statusCounts.active}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (statusFilter === 'used') setStatusFilter('active')
+              setRoomHistoryFilter('never')
+              setSelectedRoomCount('all')
+            }}
+            className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+              roomHistoryFilter === 'never'
+                ? 'bg-amber-600 text-white shadow-xs'
+                : 'bg-amber-50/80 text-amber-800 hover:bg-amber-100 border border-amber-200'
+            }`}
+          >
+            <FolderClock className="w-3.5 h-3.5" />
+            <span>Chưa đưa lên web</span>
+            <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${roomHistoryFilter === 'never' ? 'bg-white/20 text-white' : 'bg-white text-amber-800'}`}>
+              {roomHistorySummary.never}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (statusFilter === 'draft') setStatusFilter('active')
+              setRoomHistoryFilter('tested')
+              setSelectedRoomCount('all')
+            }}
+            className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+              roomHistoryFilter === 'tested' && selectedRoomCount === 'all'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'bg-emerald-50/80 text-emerald-800 hover:bg-emerald-100 border border-emerald-200'
+            }`}
+          >
+            <FolderCheck className="w-3.5 h-3.5" />
+            <span>Đã đưa lên web</span>
+            <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${roomHistoryFilter === 'tested' && selectedRoomCount === 'all' ? 'bg-white/20 text-white' : 'bg-white text-emerald-800'}`}>
+              {roomHistorySummary.tested}
+            </span>
+          </button>
+
+          {roomHistorySummary.countBreakdown.map(([count, examCount]) => {
+            const isCountActive = roomHistoryFilter === 'tested' && selectedRoomCount === count
             return (
               <button
-                key={tab.id}
-                onClick={() => setStatusFilter(tab.id)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${active ? tab.activeCls : tab.idleCls}`}
+                key={count}
+                type="button"
+                onClick={() => {
+                  if (statusFilter === 'draft') setStatusFilter('active')
+                  setRoomHistoryFilter('tested')
+                  setSelectedRoomCount(count)
+                }}
+                className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 ${
+                  isCountActive
+                    ? 'bg-emerald-700 text-white shadow-xs'
+                    : 'bg-white text-emerald-700 border border-emerald-200 hover:bg-emerald-50'
+                }`}
               >
-                <span>{tab.label}</span>
-                <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${active ? 'bg-white/20 text-white' : 'bg-white/80 text-slate-700'}`}>
-                  {tab.count}
+                <span>{count} lần</span>
+                <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${isCountActive ? 'bg-white/20 text-white' : 'bg-emerald-50 text-emerald-800'}`}>
+                  {examCount}
                 </span>
               </button>
             )
           })}
+
+          <button
+            type="button"
+            onClick={() => {
+              setStatusFilter('archived')
+              setRoomHistoryFilter('all')
+              setSelectedRoomCount('all')
+            }}
+            className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+              statusFilter === 'archived'
+                ? 'bg-slate-700 text-white shadow-xs'
+                : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200'
+            }`}
+          >
+            <span>📦 Lưu trữ</span>
+            <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${statusFilter === 'archived' ? 'bg-white/20 text-white' : 'bg-white/80 text-slate-700'}`}>
+              {statusCounts.archived}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setStatusFilter('all')
+              setRoomHistoryFilter('all')
+              setSelectedRoomCount('all')
+            }}
+            className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+              statusFilter === 'all' && roomHistoryFilter === 'all'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200'
+            }`}
+          >
+            <span>Tất cả</span>
+            <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${statusFilter === 'all' && roomHistoryFilter === 'all' ? 'bg-white/20 text-white' : 'bg-white/80 text-slate-700'}`}>
+              {statusCounts.all}
+            </span>
+          </button>
         </div>
 
         <div className="flex items-center gap-2">
+          {/* Nút chuyển Cây thư mục (Gọn) vs Lưới các Khối */}
+          <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setViewMode('explorer')}
+              className={`px-2.5 py-1 rounded-lg font-bold flex items-center gap-1 transition-all ${
+                viewMode === 'explorer'
+                  ? 'bg-white text-teal-700 shadow-2xs'
+                  : 'text-slate-500 hover:text-slate-700'
+              }`}
+              title="Bố cục Cây thư mục 2 cột gọn gàng"
+            >
+              <FolderTree className="w-3.5 h-3.5" />
+              <span>Cây thư mục</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('grid')}
+              className={`px-2.5 py-1 rounded-lg font-bold flex items-center gap-1 transition-all ${
+                viewMode === 'grid'
+                  ? 'bg-white text-teal-700 shadow-2xs'
+                  : 'text-slate-500 hover:text-slate-700'
+              }`}
+              title="Xem lưới cột tất cả các khối"
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span>Lưới khối</span>
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={() => {
@@ -1307,11 +2097,11 @@ export default function ExamMgmt() {
                 value={batchFolder}
                 onChange={(e) => setBatchFolder(e.target.value)}
                 disabled={batchBusy}
-                className="bg-transparent text-white text-xs font-bold outline-none cursor-pointer"
+                className="bg-transparent text-white text-xs font-bold outline-none cursor-pointer max-w-[180px]"
               >
                 {FOLDER_DEFS.map((f) => (
                   <option key={f.id} value={f.id} className="text-slate-800">
-                    📁 {f.label}
+                    📁 {getFolderOptionLabel(f.id, FOLDER_DEFS)}
                   </option>
                 ))}
               </select>
@@ -1364,7 +2154,7 @@ export default function ExamMgmt() {
       {/* 3. Thanh Chọn Khối Lớp (Grade Selector Bar) */}
       <div className="bg-white p-3 rounded-2xl border border-slate-200/80 shadow-xs flex items-center gap-2 overflow-x-auto custom-scrollbar">
         <button
-          onClick={() => { setSelectedGrade('all'); setActiveFolderTab('all'); }}
+          onClick={() => { setSelectedGrade('all'); if (viewMode === 'grid') setActiveFolderTab('all'); }}
           className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 flex-shrink-0 ${
             selectedGrade === 'all'
               ? 'bg-teal-700 text-white shadow-md shadow-teal-700/20'
@@ -1382,18 +2172,29 @@ export default function ExamMgmt() {
 
         {grades.map(grade => {
           const list = examsByGrade[grade] || []
+          const neverCount = countNeverDeployed(list)
           const isSelected = selectedGrade === grade
           return (
             <button
               key={grade}
-              onClick={() => { setSelectedGrade(grade); setActiveFolderTab('all'); }}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 flex-shrink-0 ${
+              onClick={() => { setSelectedGrade(grade); if (viewMode === 'grid') setActiveFolderTab('all'); }}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 flex-shrink-0 ${
                 isSelected
                   ? 'bg-teal-600 text-white shadow-md shadow-teal-600/20'
                   : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200'
               }`}
             >
               <span>Khối {grade}</span>
+              {neverCount > 0 && (
+                <span
+                  className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold ${
+                    isSelected ? 'bg-amber-300 text-amber-950' : 'bg-amber-100 text-amber-800'
+                  }`}
+                  title={`${neverCount} đề chưa đưa lên web`}
+                >
+                  {neverCount} mới
+                </span>
+              )}
               <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${isSelected ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'}`}>
                 {list.length}
               </span>
@@ -1403,8 +2204,8 @@ export default function ExamMgmt() {
 
         {examsByGrade.others.length > 0 && (
           <button
-            onClick={() => { setSelectedGrade('others'); setActiveFolderTab('all'); }}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 flex-shrink-0 ${
+            onClick={() => { setSelectedGrade('others'); if (viewMode === 'grid') setActiveFolderTab('all'); }}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 flex-shrink-0 ${
               selectedGrade === 'others'
                 ? 'bg-slate-700 text-white shadow-md shadow-slate-700/20'
                 : 'bg-slate-50 text-slate-500 hover:bg-slate-100 border border-slate-200'
@@ -1418,10 +2219,219 @@ export default function ExamMgmt() {
         )}
       </div>
 
-      {/* 4. HIỂN THỊ NỘI DUNG THEO 2 CHẾ ĐỘ */}
+      {/* 4. HIỂN THỊ NỘI DUNG: CÂY THƯ MỤC 2 CỘT (MẶC ĐỊNH) HOẶC LƯỚI KHỐI */}
+      {viewMode === 'explorer' ? (
+        (() => {
+          const gradeTitle =
+            selectedGrade === 'all'
+              ? 'Tất cả các khối'
+              : selectedGrade === 'others'
+                ? 'Chưa phân loại khối'
+                : `Khối ${selectedGrade}`
+          const allNeverCount = countNeverDeployed(gradeScopedExams)
+          const activeBreadcrumb = activeFolderTab === 'all' ? [] : getFolderBreadcrumb(activeFolderTab, FOLDER_DEFS)
+          const directChildren =
+            activeFolderTab === 'all'
+              ? []
+              : FOLDER_DEFS.filter((f) => (f.parentId || null) === activeFolderTab)
+          const viewNeverCount = countNeverDeployed(explorerDisplayedExams)
 
-      {/* CHẾ ĐỘ A: CHỌN MỘT KHỐI CỤ THỂ -> HIỂN THỊ CÁC THƯ MỤC LỚN (MẶC ĐỊNH + TÙY CHỈNH) */}
-      {selectedGrade !== 'all' ? (
+          return (
+            <div className="flex flex-col lg:flex-row gap-4 items-start">
+              {/* CỘT TRÁI: CÂY THƯ MỤC PHÂN CẤP */}
+              <aside className="w-full lg:w-72 xl:w-80 shrink-0 bg-white rounded-2xl border border-slate-200/90 shadow-xs p-3.5 lg:sticky lg:top-4">
+                <div className="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-slate-100">
+                  <div className="flex items-center gap-1.5">
+                    <FolderTree className="w-4 h-4 text-teal-600" />
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                      Thư mục ({gradeTitle})
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => openCreateFolderModal('')}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-700 text-[11px] font-bold transition-colors"
+                    title="Tạo thêm thư mục mới"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Tạo mới
+                  </button>
+                </div>
+
+                <div className="space-y-1 max-h-[65vh] overflow-y-auto custom-scrollbar pr-0.5">
+                  {/* Tất cả thư mục */}
+                  <div
+                    onClick={() => setActiveFolderTab('all')}
+                    className={`flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-xl cursor-pointer transition-all text-xs ${
+                      activeFolderTab === 'all'
+                        ? 'bg-teal-700 text-white font-bold shadow-xs'
+                        : 'text-slate-700 hover:bg-slate-100 font-semibold'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <FolderOpen className={`w-4 h-4 shrink-0 ${activeFolderTab === 'all' ? 'text-white' : 'text-teal-600'}`} />
+                      <span className="truncate">Tất cả thư mục</span>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {allNeverCount > 0 && (
+                        <span
+                          className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold ${
+                            activeFolderTab === 'all' ? 'bg-amber-300 text-amber-950' : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {allNeverCount} mới
+                        </span>
+                      )}
+                      <span
+                        className={`px-1.5 py-0.2 rounded-full text-[10.5px] font-bold ${
+                          activeFolderTab === 'all' ? 'bg-white/20 text-white' : 'bg-slate-200/70 text-slate-600'
+                        }`}
+                      >
+                        {gradeScopedExams.length}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="my-1.5 border-t border-slate-100" />
+
+                  {renderFolderTreeNodes(null, 0)}
+                </div>
+
+                <div className="mt-3 pt-2.5 border-t border-slate-100 text-[11px] text-slate-400 flex items-center justify-between gap-2">
+                  <span>Di chuột vào thư mục bấm <strong className="text-teal-700">+</strong> để tạo thư mục con</span>
+                </div>
+              </aside>
+
+              {/* CỘT PHẢI: DANH SÁCH ĐỀ TRONG THƯ MỤC ĐANG CHỌN */}
+              <div className="flex-1 min-w-0 w-full bg-white rounded-2xl border border-slate-200/90 shadow-xs p-4 sm:p-5 space-y-4">
+                {/* Thanh Breadcrumb & Chuyển kiểu hiển thị dòng */}
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                  <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => setActiveFolderTab('all')}
+                      className="text-sm font-extrabold text-slate-700 hover:text-teal-700 transition-colors"
+                    >
+                      {gradeTitle}
+                    </button>
+                    {activeBreadcrumb.map((crumb) => (
+                      <div key={crumb.id} className="flex items-center gap-1.5">
+                        <ChevronRight className="w-4 h-4 text-slate-300" />
+                        <button
+                          type="button"
+                          onClick={() => selectExplorerFolder(crumb.id)}
+                          className={`text-sm font-extrabold px-2 py-0.5 rounded-lg border ${crumb.badge} hover:opacity-90`}
+                        >
+                          📁 {crumb.label}
+                        </button>
+                      </div>
+                    ))}
+                    {activeBreadcrumb.length === 0 && (
+                      <span className="text-sm font-bold text-slate-400">/ Tất cả thư mục</span>
+                    )}
+
+                    <span className="ml-1 text-xs font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                      {explorerDisplayedExams.length} đề
+                    </span>
+                    {viewNeverCount > 0 && (
+                      <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                        {viewNeverCount} chưa đưa lên
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {activeFolderTab !== 'all' && (
+                      <button
+                        type="button"
+                        onClick={() => openCreateFolderModal(activeFolderTab)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-teal-200 bg-teal-50/70 hover:bg-teal-100 text-teal-800 text-xs font-bold transition-colors"
+                        title="Tạo thư mục con ngay trong thư mục này"
+                      >
+                        <FolderPlus className="w-3.5 h-3.5 text-teal-600" />
+                        <span>Thêm thư mục con</span>
+                      </button>
+                    )}
+
+                    <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setItemDensity('compact')}
+                        className={`px-2 py-1 rounded-lg font-bold flex items-center gap-1 transition-all ${
+                          itemDensity === 'compact' ? 'bg-white text-teal-700 shadow-2xs' : 'text-slate-500 hover:text-slate-700'
+                        }`}
+                        title="Danh sách 1 dòng gọn gàng"
+                      >
+                        <List className="w-3.5 h-3.5" />
+                        <span>Gọn</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setItemDensity('card')}
+                        className={`px-2 py-1 rounded-lg font-bold flex items-center gap-1 transition-all ${
+                          itemDensity === 'card' ? 'bg-white text-teal-700 shadow-2xs' : 'text-slate-500 hover:text-slate-700'
+                        }`}
+                        title="Hiển thị dạng thẻ chi tiết"
+                      >
+                        <LayoutGrid className="w-3.5 h-3.5" />
+                        <span>Thẻ</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Thanh thư mục con (nếu thư mục đang mở có thư mục con) */}
+                {directChildren.length > 0 && (
+                  <div className="bg-slate-50/80 border border-slate-200/80 rounded-xl p-2.5">
+                    <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2 px-1">
+                      Thư mục con ({directChildren.length})
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {directChildren.map((child) => {
+                        const childDesc = getDescendantFolderIds(child.id, FOLDER_DEFS)
+                        const childExams = gradeScopedExams.filter((e) => childDesc.has(getExamFolder(e)))
+                        const childNever = countNeverDeployed(childExams)
+                        return (
+                          <button
+                            key={child.id}
+                            type="button"
+                            onClick={() => selectExplorerFolder(child.id)}
+                            className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold bg-white hover:shadow-xs transition-all ${child.border} ${child.text}`}
+                          >
+                            <Folder className="w-3.5 h-3.5" />
+                            <span>{child.label}</span>
+                            {childNever > 0 && (
+                              <span className="px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 text-[10px]">
+                                {childNever} mới
+                              </span>
+                            )}
+                            <span className="px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-600 text-[10px]">
+                              {childExams.length}
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Nội dung đề thi phân tầng: Chưa đưa lên web (mở sẵn) -> Đã đưa lên X lần (thu gọn) */}
+                {explorerDisplayedExams.length === 0 ? (
+                  <div className="text-center py-14 text-gray-400 text-xs italic bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
+                    Chưa có đề thi nào phù hợp trong thư mục & bộ lọc hiện tại.
+                  </div>
+                ) : (
+                  renderGroupedExamList(
+                    explorerDisplayedExams,
+                    `exp-${selectedGrade}-${activeFolderTab}`,
+                    itemDensity === 'card',
+                    itemDensity === 'compact'
+                  )
+                )}
+              </div>
+            </div>
+          )
+        })()
+      ) : selectedGrade !== 'all' ? (
         (() => {
           const currentList = selectedGrade === 'others' ? examsByGrade.others : (examsByGrade[selectedGrade] || [])
           const gradeTitle = selectedGrade === 'others' ? 'Đề thi chưa phân loại khối' : `Khối ${selectedGrade}`
@@ -1429,7 +2439,8 @@ export default function ExamMgmt() {
           // Phân nhóm đề trong khối theo toàn bộ thư mục hiện có
           const folderGroups: Record<string, any[]> = {}
           FOLDER_DEFS.forEach((f) => {
-            folderGroups[f.id] = currentList.filter((e) => getExamFolder(e) === f.id)
+            const desc = getDescendantFolderIds(f.id, FOLDER_DEFS)
+            folderGroups[f.id] = currentList.filter((e) => desc.has(getExamFolder(e)))
           })
 
           // Lọc theo folder tab đang chọn
@@ -1507,7 +2518,7 @@ export default function ExamMgmt() {
                   <div className="flex items-center gap-2">
                     <span className="font-extrabold text-slate-800 text-base flex items-center gap-2">
                       <FolderOpen className="w-5 h-5 text-teal-600" />
-                      {gradeTitle} / {activeFolderMeta ? `Thư mục ${activeFolderMeta.label}` : 'Tất cả thư mục'}
+                      {gradeTitle} / {activeFolderMeta ? `Thư mục ${getFolderOptionLabel(activeFolderMeta.id, FOLDER_DEFS)}` : 'Tất cả thư mục'}
                     </span>
                     <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
                       {filteredExams.length} đề thi
@@ -1527,31 +2538,33 @@ export default function ExamMgmt() {
                     Chưa có đề thi nào phù hợp trong thư mục & bộ lọc trạng thái này.
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                    {filteredExams.map(exam => renderExamCard(exam))}
-                  </div>
+                  renderGroupedExamList(filteredExams, `grade-${selectedGrade}`, true, false)
                 )}
               </div>
             </div>
           )
         })()
       ) : (
-        /* CHẾ ĐỘ B: TẤT CẢ CÁC KHỐI (LƯỚI 7 CỘT KHỐI VỚI BỘ LỌC THƯ MỤC TRÊN TỪNG CỘT) */
+        /* CHẾ ĐỘ LƯỚI: TẤT CẢ CÁC KHỐI */
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
           {grades.map(grade => {
             const rawList = examsByGrade[grade] || []
             const activeColFolder = columnFolders[grade] || 'all'
 
-            // Lọc theo folder của từng cột
-            const listByFolder = activeColFolder === 'all' 
-              ? rawList 
-              : rawList.filter(e => getExamFolder(e) === activeColFolder)
+            // Lọc theo folder của từng cột (bao gồm thư mục con nếu là thư mục cha)
+            const listByFolder = activeColFolder === 'all'
+              ? rawList
+              : (() => {
+                  const allowed = getDescendantFolderIds(activeColFolder, FOLDER_DEFS)
+                  return rawList.filter((e) => allowed.has(getExamFolder(e)))
+                })()
             const list = filterBySearch(listByFolder)
 
             // Đếm số lượng từng folder trong khối này
             const counts: Record<string, number> = { all: rawList.length }
             FOLDER_DEFS.forEach((f) => {
-              counts[f.id] = rawList.filter((e) => getExamFolder(e) === f.id).length
+              const desc = getDescendantFolderIds(f.id, FOLDER_DEFS)
+              counts[f.id] = rawList.filter((e) => desc.has(getExamFolder(e))).length
             })
 
             const themeMap: Record<number, { border: string; text: string; badge: string; tabActive: string }> = {
@@ -1599,7 +2612,7 @@ export default function ExamMgmt() {
 
                   {FOLDER_DEFS.map((f) => {
                     const fCount = counts[f.id] || 0
-                    if (f.id === 'KHAC' && fCount === 0) return null
+                    if (fCount === 0 && activeColFolder !== f.id) return null
                     const isColActive = activeColFolder === f.id
                     return (
                       <button
@@ -1615,21 +2628,9 @@ export default function ExamMgmt() {
                   })}
                 </div>
 
-                {/* Danh sách đề thi */}
-                <div className="p-3 flex-1 space-y-3 overflow-y-auto max-h-[600px] custom-scrollbar bg-slate-50/30">
-                  {loading && list.length === 0 && exams.length === 0 ? (
-                    <div className="flex justify-center items-center h-32">
-                      <RefreshCw className="w-5 h-5 animate-spin text-gray-400" />
-                    </div>
-                  ) : list.length === 0 ? (
-                    <div className="text-center py-8 text-gray-400 text-xs italic">
-                      {activeColFolder === 'all'
-                        ? 'Không có đề phù hợp bộ lọc'
-                        : `Chưa có đề trong thư mục ${getFolderMeta(activeColFolder).label}`}
-                    </div>
-                  ) : (
-                    list.map(exam => renderExamCard(exam))
-                  )}
+                {/* Danh sách đề thi gom gọn theo Thư mục Số lần đưa lên thi */}
+                <div className="p-2.5 flex-1 overflow-y-auto max-h-[620px] custom-scrollbar bg-slate-50/30">
+                  {renderGroupedExamList(list, `col-${grade}`, false)}
                 </div>
               </div>
             )
@@ -1637,8 +2638,8 @@ export default function ExamMgmt() {
         </div>
       )}
 
-      {/* Đề thi khác (nếu có và ở chế độ xem tất cả) */}
-      {selectedGrade === 'all' && examsByGrade.others.length > 0 && (
+      {/* Đề thi khác (chỉ hiện ở chế độ Lưới khối khi xem tất cả) */}
+      {viewMode === 'grid' && selectedGrade === 'all' && examsByGrade.others.length > 0 && (
         <div className="mt-8 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
           <div className="flex items-center justify-between mb-4 pb-2 border-b border-slate-100">
             <div className="flex items-center gap-2">
@@ -1654,9 +2655,7 @@ export default function ExamMgmt() {
               Xem chi tiết →
             </button>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            {filterBySearch(examsByGrade.others).map(exam => renderExamCard(exam))}
-          </div>
+          {renderGroupedExamList(filterBySearch(examsByGrade.others), 'others', true)}
         </div>
       )}
 
@@ -2002,7 +3001,7 @@ export default function ExamMgmt() {
         </div>
       )}
 
-      {/* ✅ MODAL QUẢN LÝ THƯ MỤC TÙY CHỈNH */}
+      {/* ✅ MODAL QUẢN LÝ THƯ MỤC TÙY CHỈNH (HỖ TRỢ THƯ MỤC CON) */}
       <Modal
         open={folderModalOpen}
         onClose={() => { setFolderModalOpen(false); setEditingFolderId(null); }}
@@ -2019,10 +3018,10 @@ export default function ExamMgmt() {
               <span className="text-[11px] text-teal-700">Dữ liệu đề thi cũ luôn được giữ nguyên</span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <input
                 type="text"
-                placeholder="Tên thư mục (VD: Đề luyện tuần, Thi thử...)"
+                placeholder="Tên thư mục (VD: Đề luyện tuần...)"
                 value={newFolderName}
                 onChange={(e) => setNewFolderName(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter') void handleAddCustomFolder() }}
@@ -2036,6 +3035,19 @@ export default function ExamMgmt() {
                 onKeyDown={(e) => { if (e.key === 'Enter') void handleAddCustomFolder() }}
                 className="input text-xs py-2 bg-white"
               />
+              <select
+                value={newFolderParentId}
+                onChange={(e) => setNewFolderParentId(e.target.value)}
+                className="input text-xs py-2 bg-white font-semibold text-slate-700"
+                title="Chọn thư mục cha nếu muốn tạo thư mục con"
+              >
+                <option value="">📂 Thư mục gốc (Cấp 1)</option>
+                {FOLDER_DEFS.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    ↳ Con của: {getFolderOptionLabel(f.id, FOLDER_DEFS)}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -2104,6 +3116,8 @@ export default function ExamMgmt() {
                   const theme = FOLDER_COLOR_THEMES[cf.colorKey] || FOLDER_COLOR_THEMES.teal
                   const countInFolder = exams.filter((e) => getExamFolder(e) === cf.id).length
                   const isEditing = editingFolderId === cf.id
+                  const pathLabel = getFolderOptionLabel(cf.id, FOLDER_DEFS)
+                  const editingDisallowed = editingFolderId ? getDescendantFolderIds(editingFolderId, FOLDER_DEFS) : new Set<string>()
 
                   return (
                     <div
@@ -2116,7 +3130,7 @@ export default function ExamMgmt() {
                             type="text"
                             value={editingFolderName}
                             onChange={(e) => setEditingFolderName(e.target.value)}
-                            className="input text-xs py-1.5 w-36"
+                            className="input text-xs py-1.5 w-32"
                             autoFocus
                           />
                           <input
@@ -2124,8 +3138,20 @@ export default function ExamMgmt() {
                             value={editingFolderDesc}
                             onChange={(e) => setEditingFolderDesc(e.target.value)}
                             placeholder="Mô tả"
-                            className="input text-xs py-1.5 flex-1 min-w-[120px]"
+                            className="input text-xs py-1.5 flex-1 min-w-[100px]"
                           />
+                          <select
+                            value={editingFolderParentId}
+                            onChange={(e) => setEditingFolderParentId(e.target.value)}
+                            className="input text-xs py-1.5 w-40"
+                          >
+                            <option value="">Thư mục gốc</option>
+                            {FOLDER_DEFS.filter((f) => !editingDisallowed.has(f.id)).map((f) => (
+                              <option key={f.id} value={f.id}>
+                                Con của: {getFolderOptionLabel(f.id, FOLDER_DEFS)}
+                              </option>
+                            ))}
+                          </select>
                           <div className="flex items-center gap-1">
                             {Object.values(FOLDER_COLOR_THEMES).map((t) => (
                               <button
@@ -2159,11 +3185,11 @@ export default function ExamMgmt() {
                         <>
                           <div className="flex items-center gap-2.5">
                             <span className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${theme.badge}`}>
-                              📁 {cf.label}
+                              📁 {pathLabel}
                             </span>
                             <div>
                               <p className="text-xs text-slate-600 font-medium">{cf.fullLabel || 'Thư mục tùy chỉnh'}</p>
-                              <p className="text-[11px] text-slate-400">{countInFolder} đề thi đang nằm trong thư mục này</p>
+                              <p className="text-[11px] text-slate-400">{countInFolder} đề thi nằm trực tiếp trong thư mục này</p>
                             </div>
                           </div>
                           <div className="flex items-center gap-1">
@@ -2174,9 +3200,10 @@ export default function ExamMgmt() {
                                 setEditingFolderName(cf.label)
                                 setEditingFolderDesc(cf.fullLabel || '')
                                 setEditingFolderColor(cf.colorKey || 'teal')
+                                setEditingFolderParentId(cf.parentId || '')
                               }}
                               className="p-1.5 text-slate-500 hover:text-teal-600 hover:bg-teal-50 rounded-lg transition-colors"
-                              title="Đổi tên / màu thư mục"
+                              title="Đổi tên / màu / thư mục cha"
                             >
                               <Edit2 className="w-3.5 h-3.5" />
                             </button>
