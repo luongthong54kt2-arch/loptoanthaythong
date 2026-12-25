@@ -315,17 +315,28 @@ export const slugifyFolderId = (label: string): string => {
   return normalized ? `CUSTOM_${normalized}` : `CUSTOM_${Date.now()}`
 }
 
+const CORE_AND_OTHER_IDS = new Set(['GK1', 'CK1', 'GK2', 'CK2', 'KHAC'])
+
+export const detectCoreFolderFromTitle = (title: string): 'GK1' | 'CK1' | 'GK2' | 'CK2' | null => {
+  const t = (title || '').toLowerCase().replace(/[_-]+/g, ' ')
+  if (/(gk\s*1\b|giữa\s*(?:học\s*)?k[ìỳ]\s*1\b|giữa\s*hk\s*1\b|gk\s*i\b|giữa\s*(?:học\s*)?k[ìỳ]\s*i\b|on\s*gk\s*mot|ôn\s*gk\s*(?:1|một)?\b|gk1)/.test(t)) return 'GK1'
+  if (/(gk\s*2\b|giữa\s*(?:học\s*)?k[ìỳ]\s*2\b|giữa\s*hk\s*2\b|gk\s*ii\b|giữa\s*(?:học\s*)?k[ìỳ]\s*ii\b|gk2)/.test(t)) return 'GK2'
+  if (/(ck\s*1\b|cuối\s*(?:học\s*)?k[ìỳ]\s*1\b|cuối\s*hk\s*1\b|ck\s*i\b|cuối\s*(?:học\s*)?k[ìỳ]\s*i\b|học\s*k[ìỳ]\s*1\b|\bhk\s*1\b|ck1|hk1)/.test(t)) return 'CK1'
+  if (/(ck\s*2\b|cuối\s*(?:học\s*)?k[ìỳ]\s*2\b|cuối\s*hk\s*2\b|ck\s*ii\b|cuối\s*(?:học\s*)?k[ìỳ]\s*ii\b|học\s*k[ìỳ]\s*2\b|\bhk\s*2\b|ck2|hk2)/.test(t)) return 'CK2'
+  return null
+}
+
 export const getExamFolderId = (exam: any, validFolderIds: Set<string>): string => {
+  const detectedCore = detectCoreFolderFromTitle(exam?.title || '')
   const custom = exam?.folder || exam?.data?.folder || exam?.data?.category
   if (custom && validFolderIds.has(custom)) {
+    // Nếu tên đề ghi rõ GK1/CK1/GK2/CK2 và đang gắn nhầm vào nhóm mặc định khác (ví dụ mặc định GK1 khi tải lên), ưu tiên đúng thư mục theo tên đề
+    if (detectedCore && CORE_AND_OTHER_IDS.has(custom)) {
+      return detectedCore
+    }
     return custom
   }
-  const t = (exam?.title || '').toLowerCase().replace(/_/g, ' ')
-  if (/(gk\s*1|giữa\s*k[ìỳ]\s*1|gk\s*i\b|giữa\s*k[ìỳ]\s*i\b|on\s*gk\s*mot|ôn\s*gk|gk1)/.test(t)) return 'GK1'
-  if (/(ck\s*1|cuối\s*k[ìỳ]\s*1|ck\s*i\b|cuối\s*k[ìỳ]\s*i\b|học\s*k[ìỳ]\s*1|hk\s*1|ck1|hk1)/.test(t)) return 'CK1'
-  if (/(gk\s*2|giữa\s*k[ìỳ]\s*2|gk\s*ii\b|giữa\s*k[ìỳ]\s*ii\b|gk2)/.test(t)) return 'GK2'
-  if (/(ck\s*2|cuối\s*k[ìỳ]\s*2|ck\s*ii\b|cuối\s*k[ìỳ]\s*ii\b|học\s*k[ìỳ]\s*2|hk\s*2|ck2|hk2)/.test(t)) return 'CK2'
-  return 'KHAC'
+  return detectedCore || 'KHAC'
 }
 
 export const isJsonTrue = (val: unknown): boolean => val === true || val === 'true'

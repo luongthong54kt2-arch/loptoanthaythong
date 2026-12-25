@@ -6,6 +6,7 @@ import { useAuthStore } from '@/store/authStore'
 import {
   buildFolderCatalog,
   CustomExamFolder,
+  detectCoreFolderFromTitle,
   FOLDER_COLOR_THEMES,
   getDescendantFolderIds,
   getExamFolderId,
@@ -70,7 +71,7 @@ export default function ExamMgmt() {
     6: 'all', 7: 'all', 8: 'all', 9: 'all', 10: 'all', 11: 'all', 12: 'all', others: 'all'
   })
   const [searchTerm, setSearchTerm] = useState('')
-  const [targetUploadFolder, setTargetUploadFolder] = useState<string>('GK1')
+  const [targetUploadFolder, setTargetUploadFolder] = useState<string>('AUTO')
   const [statusFilter, setStatusFilter] = useState<'active' | 'draft' | 'used' | 'archived' | 'all'>('active')
 
   // Thư mục tùy chỉnh của giáo viên
@@ -635,7 +636,7 @@ export default function ExamMgmt() {
       .map((f) => (f.parentId === folder.id ? { ...f, parentId: folder.parentId || null } : f))
     setCustomFolders(next)
     if (activeFolderTab === folder.id) setActiveFolderTab(fallbackTarget === 'KHAC' ? 'all' : fallbackTarget)
-    if (targetUploadFolder === folder.id) setTargetUploadFolder('GK1')
+    if (targetUploadFolder === folder.id) setTargetUploadFolder('AUTO')
     await persistCustomFolders(next)
     toast.success(`Đã xóa thư mục "${folder.label}"`)
   }
@@ -730,6 +731,17 @@ export default function ExamMgmt() {
     void loadUsageMap()
   }, [loadExams])
 
+  const resolveUploadFolder = (title: string): string => {
+    const detectedCore = detectCoreFolderFromTitle(title)
+    if (targetUploadFolder === 'AUTO') {
+      return detectedCore || 'KHAC'
+    }
+    if (detectedCore && ['GK1', 'CK1', 'GK2', 'CK2', 'KHAC'].includes(targetUploadFolder)) {
+      return detectedCore
+    }
+    return targetUploadFolder
+  }
+
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
@@ -739,13 +751,13 @@ export default function ExamMgmt() {
     
     try {
       const examData = await parseWordToExam(file)
+      const title = file.name.replace(/\.docx$/i, '')
       
-      // Tự động tạo cấu hình điểm mặc định
+      // Tự động tạo cấu hình điểm mặc định & xếp đúng thư mục GK1/CK1/GK2/CK2
       examData.pointsConfig = createDefaultPointsConfig(examData.questions)
-      examData.folder = targetUploadFolder
+      examData.folder = resolveUploadFolder(title)
 
       toast.loading('Đang lưu lên Supabase...', { id: toastId })
-      const title = file.name.replace(/\.docx$/i, '')
       await createExam(examData, title)
 
       toast.success('Tải đề thi thành công!', { id: toastId })
@@ -769,14 +781,14 @@ export default function ExamMgmt() {
       const examData = await parseTexToExam(file, (msg) => {
         toast.loading(msg, { id: toastId })
       })
+      const title = file.name.replace(/\.tex$/i, '')
       
-      // Tự động tạo cấu hình điểm mặc định
+      // Tự động tạo cấu hình điểm mặc định & xếp đúng thư mục GK1/CK1/GK2/CK2
       examData.pointsConfig = createDefaultPointsConfig(examData.questions)
       examData.originalTex = fileText
-      examData.folder = targetUploadFolder
+      examData.folder = resolveUploadFolder(title)
 
       toast.loading('Đang lưu lên Supabase...', { id: toastId })
-      const title = file.name.replace(/\.tex$/i, '')
       await createExam(examData, title)
 
       toast.success('Tải đề thi LaTeX thành công!', { id: toastId })
@@ -1709,9 +1721,7 @@ export default function ExamMgmt() {
 
   const selectExplorerFolder = (folderId: string) => {
     setActiveFolderTab(folderId)
-    if (folderId !== 'all') {
-      setTargetUploadFolder(folderId)
-    }
+    setTargetUploadFolder(folderId === 'all' ? 'AUTO' : folderId)
   }
 
   const renderFolderTreeNodes = (parentId: string | null = null, depth = 0): any => {
@@ -1870,8 +1880,9 @@ export default function ExamMgmt() {
             <select
               value={targetUploadFolder}
               onChange={(e) => setTargetUploadFolder(e.target.value)}
-              className="bg-white border border-teal-200 text-teal-800 font-bold rounded-lg px-2 py-1 text-xs outline-none cursor-pointer shadow-2xs max-w-[155px]"
+              className="bg-white border border-teal-200 text-teal-800 font-bold rounded-lg px-2 py-1 text-xs outline-none cursor-pointer shadow-2xs max-w-[165px]"
             >
+              <option value="AUTO">✨ Tự động theo tên đề</option>
               {FOLDER_DEFS.map((f) => (
                 <option key={f.id} value={f.id}>
                   📁 {getFolderOptionLabel(f.id, FOLDER_DEFS)}
