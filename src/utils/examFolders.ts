@@ -319,10 +319,10 @@ const CORE_AND_OTHER_IDS = new Set(['GK1', 'CK1', 'GK2', 'CK2', 'KHAC'])
 
 export const detectCoreFolderFromTitle = (title: string): 'GK1' | 'CK1' | 'GK2' | 'CK2' | null => {
   const t = (title || '').toLowerCase().replace(/[_-]+/g, ' ')
-  if (/(gk\s*1\b|giữa\s*(?:học\s*)?k[ìỳ]\s*1\b|giữa\s*hk\s*1\b|gk\s*i\b|giữa\s*(?:học\s*)?k[ìỳ]\s*i\b|on\s*gk\s*mot|ôn\s*gk\s*(?:1|một)?\b|gk1)/.test(t)) return 'GK1'
-  if (/(gk\s*2\b|giữa\s*(?:học\s*)?k[ìỳ]\s*2\b|giữa\s*hk\s*2\b|gk\s*ii\b|giữa\s*(?:học\s*)?k[ìỳ]\s*ii\b|gk2)/.test(t)) return 'GK2'
-  if (/(ck\s*1\b|cuối\s*(?:học\s*)?k[ìỳ]\s*1\b|cuối\s*hk\s*1\b|ck\s*i\b|cuối\s*(?:học\s*)?k[ìỳ]\s*i\b|học\s*k[ìỳ]\s*1\b|\bhk\s*1\b|ck1|hk1)/.test(t)) return 'CK1'
-  if (/(ck\s*2\b|cuối\s*(?:học\s*)?k[ìỳ]\s*2\b|cuối\s*hk\s*2\b|ck\s*ii\b|cuối\s*(?:học\s*)?k[ìỳ]\s*ii\b|học\s*k[ìỳ]\s*2\b|\bhk\s*2\b|ck2|hk2)/.test(t)) return 'CK2'
+  if (/(gk\s*1\b|giữa\s*(?:học\s*)?k[ìỳ]\s*(?:1|i|m[ộo]t)\b|giữa\s*hk\s*(?:1|i)\b|gk\s*i\b|on\s*gk\s*mot|ôn\s*gk\s*(?:1|m[ộo]t)?\b|gk1)/.test(t)) return 'GK1'
+  if (/(gk\s*2\b|giữa\s*(?:học\s*)?k[ìỳ]\s*(?:2|ii|hai)\b|giữa\s*hk\s*(?:2|ii)\b|gk\s*ii\b|ôn\s*gk\s*(?:2|hai)\b|gk2)/.test(t)) return 'GK2'
+  if (/(ck\s*1\b|cuối\s*(?:học\s*)?k[ìỳ]\s*(?:1|i|m[ộo]t)\b|cuối\s*hk\s*(?:1|i)\b|ck\s*i\b|học\s*k[ìỳ]\s*(?:1|i|m[ộo]t)\b|\bhk\s*(?:1|i)\b|ck1|hk1)/.test(t)) return 'CK1'
+  if (/(ck\s*2\b|cuối\s*(?:học\s*)?k[ìỳ]\s*(?:2|ii|hai)\b|cuối\s*hk\s*(?:2|ii)\b|ck\s*ii\b|học\s*k[ìỳ]\s*(?:2|ii|hai)\b|\bhk\s*(?:2|ii)\b|ck2|hk2)/.test(t)) return 'CK2'
   return null
 }
 
